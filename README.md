@@ -25,6 +25,8 @@ Client-side networking module for the RPG MMO. Handles wire transport, codec, tw
 
 ## Installation
 
+**Requirements:** Unity 6000.6 or later (CI: 6000.6.7f1), UniTask 2.5.11, and VContainer 1.18.0 for the optional DI/Bootstrap assemblies. The DOTS Sample needs Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
+
 ### Embedded (recommended for development)
 
 Already embedded in `Packages/com.cuvara.netcode/`.

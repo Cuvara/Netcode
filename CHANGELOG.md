@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.52.0] - 2026-11-30
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.51.0. Requires Unity 6000.6.
+
+### Changed
+
+- **CI: `game-ci/unity-test-runner` v4.3.2** (pinned by SHA). Unity 6.6+ editors need 1 GiB of shared memory, and v4.3.2 runs the container with `--shm-size=1025m`; on v4.3.1 every Unity job aborted at startup with "Insufficient shared memory", reported as a license activation error.
+- **Unity minimum is 6000.6** (`package.json` `unity`); CI runs on editor 6000.6.7f1.
+- **UniTask 2.5.11** (`com.cysharp.unitask`), the client's pin.
+- **VContainer 1.18.0** for `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` (the oldest tag using `GetEntityId`, required on 6000.6).
+- **DOTS Sample** moved to Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
+
+### Notes
+
+- **No source change was needed for 6000.6.7f1.** Every assembly (`Cuvara.Netcode.Runtime`, `.Bootstrap`, `.DI`, `.Tests.Editor`, `.Tests.PlayMode`) and every imported sample, the DOTS Sample on Entities 6.6.0 included, compiles with 0 errors in a clean host project; `Runtime/Protocol` and `Runtime/Codec` are untouched, so the wire bytes are identical.
+
 ## [0.51.0] - 2026-10-31
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.50.0. All public API changes are additive (`NetworkClient.GetDiagnostics()`, `NetworkClientDiagnostics`, `ITransportDecorator`, `NetworkClient.DecorateTransports`, public `KcpTransport` diagnostics); the `FailureClassifier` refactor is internal and keeps every retry and permanence decision unchanged.
