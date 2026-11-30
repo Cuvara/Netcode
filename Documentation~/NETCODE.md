@@ -66,6 +66,7 @@ cd Tools/WireConformance && dotnet run     # prints ALL CHECKS PASSED, exit 0
 ```
 
 > **Compiled by the Unity Editor as of 2026-08-11** (6000.3.9f1, Editor Mono).
+> As of 2026-11-30 (0.52.0) the package targets and is compiled on 6000.6.7f1.
 > `NDC.Scripts.Net.dll`, `Shared.GameLogic.dll` and `NDC.Tests.EditMode.dll` all
 > build clean. IL2CPP and the non-Editor platforms are still unverified — and see
 > "The client and the server do not agree bit-for-bit yet" below, which is a Mono

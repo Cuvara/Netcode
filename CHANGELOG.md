@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.52.0] - 2026-11-30
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.51.0. Requires Unity 6000.6.
+
+### Changed
+
+- **Unity minimum is 6000.6** (`package.json` `unity`); CI runs on editor 6000.6.7f1.
+- **UniTask 2.5.11** (`com.cysharp.unitask`), the client's pin.
+- **VContainer 1.18.0** for `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` (the oldest tag using `GetEntityId`, required on 6000.6).
+- **DOTS Sample** moved to Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
+
+### Fixed
+
+- PLACEHOLDER-PORT-FIXES
+
 ## [0.51.0] - 2026-10-31
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.50.0. All public API changes are additive (`NetworkClient.GetDiagnostics()`, `NetworkClientDiagnostics`, `ITransportDecorator`, `NetworkClient.DecorateTransports`, public `KcpTransport` diagnostics); the `FailureClassifier` refactor is internal and keeps every retry and permanence decision unchanged.
