@@ -6,6 +6,7 @@
 
 ### Changed
 
+- **CI: `game-ci/unity-test-runner` v4.3.2** (pinned by SHA). Unity 6.6+ editors need 1 GiB of shared memory, and v4.3.2 runs the container with `--shm-size=1025m`; on v4.3.1 every Unity job aborted at startup with "Insufficient shared memory", reported as a license activation error.
 - **Unity minimum is 6000.6** (`package.json` `unity`); CI runs on editor 6000.6.7f1.
 - **UniTask 2.5.11** (`com.cysharp.unitask`), the client's pin.
 - **VContainer 1.18.0** for `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` (the oldest tag using `GetEntityId`, required on 6000.6).
