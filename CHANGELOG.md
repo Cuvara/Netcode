@@ -11,9 +11,9 @@
 - **VContainer 1.18.0** for `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` (the oldest tag using `GetEntityId`, required on 6000.6).
 - **DOTS Sample** moved to Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
 
-### Fixed
+### Notes
 
-- PLACEHOLDER-PORT-FIXES
+- **No source change was needed for 6000.6.7f1.** Every assembly (`Cuvara.Netcode.Runtime`, `.Bootstrap`, `.DI`, `.Tests.Editor`, `.Tests.PlayMode`) and every imported sample, the DOTS Sample on Entities 6.6.0 included, compiles with 0 errors in a clean host project; `Runtime/Protocol` and `Runtime/Codec` are untouched, so the wire bytes are identical.
 
 ## [0.51.0] - 2026-10-31
 
