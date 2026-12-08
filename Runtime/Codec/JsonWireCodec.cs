@@ -125,6 +125,9 @@ namespace Cuvara.Netcode.Codec
                 case JoinTokenRequest m:
                     b.BeginObject().String("token", m.Token);
                     if (m.ProtocolVersion > 0) b.Number("protocol_version", (long)m.ProtocolVersion);
+                    // `sgl_id,omitempty` on the backend: an empty id produces the bytes a
+                    // client predating the field produced, so it is additive in JSON too.
+                    if (!string.IsNullOrEmpty(m.SglId)) b.String("sgl_id", m.SglId);
                     b.EndObject();
                     return b.ToString();
 
@@ -244,7 +247,9 @@ namespace Cuvara.Netcode.Codec
                         Error = payload.GetString("error"),
                         TickRate = payload.GetUInt("tick_rate"),
                         ProtocolVersion = payload.GetUInt("protocol_version"),
-                        CharacterId = payload.GetString("character_id")
+                        CharacterId = payload.GetString("character_id"),
+                        // Absent = an old server that does not advertise its id (empty).
+                        SglId = payload.GetString("sgl_id")
                     };
 
                 case MsgType.CommandResult:
