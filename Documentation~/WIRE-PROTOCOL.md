@@ -171,6 +171,28 @@ field is omitted when zero, so a peer using none of them produces version 2 byte
 See `NETCODE.md` → "Wire protocol version 3" for the client API and `PREDICTION.md` → "3D
 movement" for prediction.
 
+## SGL content id (Netcode 0.53.0)
+
+Two builds that speak the same wire protocol version can still run different shared game logic
+(`Shared.GameLogic`), so the client predicts movement and combat the server never applies. The join
+handshake therefore carries the content id (`SglIdentity.Id`, format `sgl1-sha256:<64 hex>`):
+
+| Message | Field | Number | JSON name |
+|---|---|---|---|
+| `JoinTokenRequest` | `sgl_id` | 3 | `sgl_id` |
+| `JoinTokenResponse` | `sgl_id` | 7 | `sgl_id` |
+
+- The request field is the id the client was built against. Empty means "not advertised": proto3
+  elides it and the JSON key is omitted, so the request is byte-identical to a pre-0.53.0 one.
+- The response field is the game server's own id. It is echoed on success and on every refusal.
+  Empty means an old server that does not advertise one, so the client's id was never checked.
+- A server that finds a different id (or none, when it runs with `GAMESERVER_REQUIRE_SGL_ID=1`)
+  answers `JoinTokenResponse{ ok: false, error: "sgl_version_mismatch", sgl_id: <server id> }`.
+  The refusal comes from the game server's join reply only, never from the gateway and never as a
+  `KICK`. It is permanent: the client needs a different build, so it is never retried.
+- The change is additive. `WireProtocolVersion.Current` stays 3 and `MinimumServerVersion` stays 2.
+  `Runtime/Protocol/Generated/Wire.cs` is the server's generated file, byte for byte.
+
 ## Kick reasons
 
 `KICK` messages carry a `reason` string:
