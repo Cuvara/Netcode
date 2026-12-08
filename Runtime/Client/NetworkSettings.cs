@@ -33,6 +33,32 @@ namespace Cuvara.Netcode.Client
         public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
         /// <summary>
+        /// The Shared.GameLogic content id this build was compiled against, sent to the game
+        /// server in the join request (<c>JoinTokenRequest.SglId</c>). Set it to
+        /// Shared.GameLogic's <c>SglIdentity.Id</c>.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>Empty (the default) means "not advertised"</b> and keeps the legacy behaviour: the
+        /// request carries no <c>sgl_id</c> at all. A game server running with
+        /// <c>GAMESERVER_REQUIRE_SGL_ID=1</c> refuses such a client with
+        /// <c>sgl_version_mismatch</c>.
+        /// </para>
+        /// <para>
+        /// The package does not read <c>SglIdentity</c> itself: the Shared.GameLogic version the
+        /// package is tested against may predate it, and the id that matters is the one the
+        /// application was built with, not the one the package was tested with.
+        /// </para>
+        /// <para>
+        /// A refusal surfaces as a <see cref="NetworkException"/> whose
+        /// <see cref="NetworkException.IsSglVersionMismatch"/> is true and which carries both ids
+        /// (<see cref="NetworkException.ClientSglId"/>, <see cref="NetworkException.ServerSglId"/>).
+        /// It is never retried: the client needs a different build.
+        /// </para>
+        /// </remarks>
+        public string SglId { get; set; } = string.Empty;
+
+        /// <summary>
         /// Whether to run the sealed-session handshake on the gameplay hop after the join
         /// reply. Must match the game server's <c>--sealed</c> setting.
         /// </summary>

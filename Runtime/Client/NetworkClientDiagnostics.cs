@@ -32,6 +32,15 @@ namespace Cuvara.Netcode.Client
         /// <summary>Wire protocol version the game server announced at join. 0 without a session.</summary>
         public readonly uint ServerProtocolVersion;
 
+        private readonly string _serverSglId;
+
+        /// <summary>
+        /// Shared.GameLogic content id the game server echoed at join. Empty without a session
+        /// and from a server that does not advertise one (the client's id was then never
+        /// checked). Never null, also on <c>default</c>.
+        /// </summary>
+        public string ServerSglId => _serverSglId ?? string.Empty;
+
         /// <summary>Last heartbeat round trip in milliseconds. 0 until the first pong.</summary>
         public readonly long RttMs;
 
@@ -97,6 +106,22 @@ namespace Cuvara.Netcode.Client
             long sendQueueDrops, long resyncRequests, int staleSnapshotsDropped,
             long unresolvedSnapshots, long snapshotsReceived, long serverTick, long ackTick,
             int pendingCommands, int reconnectAttempts)
+            : this(
+                state, generation, serverProtocolVersion, rttMs, kcpRtoMs, kcpSilenceMs, kcpPendingSendSegments,
+                datagramsReceived, datagramsRejected, framesReceived, framesSent, bytesReceived, bytesSent,
+                sendQueueDrops, resyncRequests, staleSnapshotsDropped, unresolvedSnapshots, snapshotsReceived,
+                serverTick, ackTick, pendingCommands, reconnectAttempts, string.Empty)
+        {
+        }
+
+        public NetworkClientDiagnostics(
+            NetworkClientState state, int generation, uint serverProtocolVersion, long rttMs,
+            uint kcpRtoMs, long kcpSilenceMs, int kcpPendingSendSegments,
+            long datagramsReceived, long datagramsRejected,
+            long framesReceived, long framesSent, long bytesReceived, long bytesSent,
+            long sendQueueDrops, long resyncRequests, int staleSnapshotsDropped,
+            long unresolvedSnapshots, long snapshotsReceived, long serverTick, long ackTick,
+            int pendingCommands, int reconnectAttempts, string serverSglId)
         {
             State = state;
             Generation = generation;
@@ -120,6 +145,7 @@ namespace Cuvara.Netcode.Client
             AckTick = ackTick;
             PendingCommands = pendingCommands;
             ReconnectAttempts = reconnectAttempts;
+            _serverSglId = serverSglId ?? string.Empty;
         }
     }
 }
