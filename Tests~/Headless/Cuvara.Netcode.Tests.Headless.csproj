@@ -49,6 +49,7 @@
       <HintPath>../../Runtime/Plugins/Google.Protobuf.dll</HintPath>
     </Reference>
     <Compile Include="../../Tests/Editor/SnapshotPipelineReuseTests.cs" />
+    <Compile Include="../../Tests/Editor/SglIdWireTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -200,17 +201,21 @@
     The reconnect policy: a pure cause -> decision table (ReconnectPolicy) and the types it reads.
     NetworkClient around it is UniTask-bound and stays Editor-only (ReconnectPolicyTests also
     covers NetworkSettings, so it does too); ReconnectDecisionTableTests pins the table headless.
+    SglIdCheck is the pure half of the sgl_id join check (the named refusal, the echo reading);
+    SglIdRefusalTests runs it here, SglIdSessionTests drives the whole connect in the Editor.
   -->
   <ItemGroup>
     <Compile Include="../../Runtime/Client/ReconnectPolicy.cs" />
     <Compile Include="../../Runtime/Client/FailureClassifier.cs" />
     <Compile Include="../../Runtime/Client/NetworkException.cs" />
     <Compile Include="../../Runtime/Client/SealedRefusalReason.cs" />
+    <Compile Include="../../Runtime/Client/SglIdCheck.cs" />
     <Compile Include="../../Runtime/Connection/DisconnectCause.cs" />
     <Compile Include="../../Runtime/Connection/DisconnectInfo.cs" />
     <Compile Include="../../Tests/Editor/ReconnectDecisionTableTests.cs" />
     <Compile Include="../../Tests/Editor/FailureDecisionBaselineTests.cs" />
     <Compile Include="../../Tests/Editor/FailureClassifierTests.cs" />
+    <Compile Include="../../Tests/Editor/SglIdRefusalTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

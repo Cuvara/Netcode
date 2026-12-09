@@ -98,6 +98,20 @@ namespace Cuvara.Netcode.Client
         public uint ServerProtocolVersion { get; private set; }
 
         /// <summary>
+        /// The Shared.GameLogic content id the game server echoed on the last successful join
+        /// (<c>JoinTokenResponse.SglId</c>). Empty means an old server that does not advertise
+        /// one, so the id this client sent (<see cref="NetworkSettings.SglId"/>) was never
+        /// checked.
+        /// </summary>
+        /// <remarks>
+        /// A server that admits a client whose id differs from its own (one that only warns)
+        /// is logged, never refused here: the server owns that decision. A refusal never
+        /// reaches this property; it surfaces as a <see cref="NetworkException"/> with
+        /// <see cref="NetworkException.IsSglVersionMismatch"/> set.
+        /// </remarks>
+        public string ServerSglId { get; private set; } = string.Empty;
+
+        /// <summary>
         /// The character this connection plays, as the game server echoed it from the join
         /// token's <c>cid</c> claim (ADR-31). Empty from a server predating character slots, and
         /// for the account's default character on one that does not echo it.
@@ -248,6 +262,7 @@ namespace Cuvara.Netcode.Client
                 throw new NetworkException(ex.Message, TransportKinds.UnsupportedGameplayTransport);
             }
 
+            var clientSglId = _settings.SglId ?? string.Empty;
             var transport = _transports.Create(TransportKind.Kcp);
             _transport = transport;
             var connection = new WireConnection("gameserver", transport, _codec, _settings, _log);
@@ -273,6 +288,9 @@ namespace Cuvara.Netcode.Client
                         {
                             Token = assignment.JoinToken,
                             ProtocolVersion = WireProtocolVersion.Current,
+                            // Empty is sent as nothing at all, in both encodings: the
+                            // legacy request, byte for byte.
+                            SglId = clientSglId,
                         },
                         timeout.Token);
 
@@ -300,6 +318,14 @@ namespace Cuvara.Netcode.Client
 
                 if (!response.Ok)
                 {
+                    if (response.Error == KickReasons.SglVersionMismatch)
+                    {
+                        // Named, and carrying both ids, so the application can say "update
+                        // your client" instead of "could not join". Permanent in
+                        // FailureClassifier: neither the join loop nor a reconnect asks again.
+                        throw SglIdCheck.Refusal(clientSglId, response.SglId);
+                    }
+
                     throw new NetworkException($"game server refused the join: {response.Error}", response.Error);
                 }
 
@@ -325,6 +351,25 @@ namespace Cuvara.Netcode.Client
                         $"game server speaks wire protocol version {response.ProtocolVersion}, " +
                         $"this client speaks {WireProtocolVersion.Current}",
                         KickReasons.ProtocolVersionMismatch);
+                }
+
+                ServerSglId = response.SglId ?? string.Empty;
+                switch (SglIdCheck.Evaluate(clientSglId, ServerSglId))
+                {
+                    case SglIdAgreement.NotChecked:
+                        _log.Warn(
+                            "game server did not advertise a Shared.GameLogic id; this client was built against " +
+                            clientSglId + " and the agreement is unverified (the server predates the field)");
+                        break;
+                    case SglIdAgreement.MismatchAdmitted:
+                        // The server only warns, so it admitted us. Its decision, not ours:
+                        // say so loudly, because prediction may now disagree with what the
+                        // server applies.
+                        _log.Warn(
+                            "game server admitted this client although their Shared.GameLogic ids differ: " +
+                            "client " + clientSglId + ", server " + ServerSglId +
+                            "; prediction may diverge from the server");
+                        break;
                 }
 
                 UserId = response.UserId;

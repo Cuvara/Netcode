@@ -270,6 +270,14 @@ namespace Cuvara.Netcode.Client
         public uint ServerProtocolVersion => _session?.ServerProtocolVersion ?? 0u;
 
         /// <summary>
+        /// The Shared.GameLogic content id the current game server echoed on join
+        /// (<see cref="GameSessionClient.ServerSglId"/>). Empty before a join and from a server
+        /// that does not advertise one, in which case <see cref="NetworkSettings.SglId"/> was
+        /// never checked.
+        /// </summary>
+        public string ServerSglId => _session?.ServerSglId ?? string.Empty;
+
+        /// <summary>
         /// Sends one gameplay command on the current session's command channel (ADR-30). See
         /// <see cref="GameSessionClient.SendCommandAsync"/>: completes with the server's result,
         /// or with a <see cref="CommandChannelErrors"/> name when there is no session
@@ -328,7 +336,7 @@ namespace Cuvara.Netcode.Client
                 session.FramesReceived, session.FramesSent, session.BytesReceived, session.BytesSent,
                 session.SendQueueDrops, session.ResyncRequests, World.StaleSnapshotsDropped,
                 session.UnresolvedSnapshots, session.SnapshotsReceived, session.ServerTick, session.AckTick,
-                session.PendingCommandCount, _reconnectAttempts);
+                session.PendingCommandCount, _reconnectAttempts, session.ServerSglId);
         }
 
         /// <summary>

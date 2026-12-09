@@ -71,5 +71,22 @@ namespace Cuvara.Netcode.Protocol.Messages
         /// server predating character slots.
         /// </summary>
         public string CharacterId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The game server's own Shared.GameLogic content id (<c>SglIdentity.Id</c>,
+        /// format <c>sgl1-sha256:&lt;64 hex&gt;</c>).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Echoed on success AND on every refusal, like <see cref="ProtocolVersion"/>: a
+        /// client refused with <see cref="Cuvara.Netcode.Protocol.KickReasons.SglVersionMismatch"/>
+        /// has to be told which id it failed against.
+        /// </para>
+        /// <para>
+        /// <b>Empty means an old server that does not advertise it</b>, so the two builds
+        /// are NOT known to match - the id the client sent was never checked.
+        /// </para>
+        /// </remarks>
+        public string SglId { get; set; } = string.Empty;
     }
 }
