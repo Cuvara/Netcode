@@ -26,6 +26,12 @@ namespace Cuvara.Netcode.Client
         /// <summary>Either hop cannot serve this wire protocol version.</summary>
         ProtocolVersionMismatch,
 
+        /// <summary>
+        /// The game server was built against different shared game logic
+        /// (<see cref="KickReasons.SglVersionMismatch"/>): the client needs a different build.
+        /// </summary>
+        SglVersionMismatch,
+
         /// <summary>The join reply named a gameplay transport other than KCP.</summary>
         UnsupportedGameplayTransport,
 
@@ -103,6 +109,8 @@ namespace Cuvara.Netcode.Client
                     return FailureKind.MapUnavailable;
                 case KickReasons.ProtocolVersionMismatch:
                     return FailureKind.ProtocolVersionMismatch;
+                case KickReasons.SglVersionMismatch:
+                    return FailureKind.SglVersionMismatch;
                 case TransportKinds.UnsupportedGameplayTransport:
                     return FailureKind.UnsupportedGameplayTransport;
                 case "session expired":
@@ -152,6 +160,7 @@ namespace Cuvara.Netcode.Client
                 case FailureKind.AuthRejected:
                 case FailureKind.MapUnavailable:
                 case FailureKind.ProtocolVersionMismatch:
+                case FailureKind.SglVersionMismatch:
                 case FailureKind.UnsupportedGameplayTransport:
                     return true;
                 default:
@@ -176,6 +185,7 @@ namespace Cuvara.Netcode.Client
                 case FailureKind.SessionExpired:
                 case FailureKind.RateLimited:
                 case FailureKind.ProtocolVersionMismatch:
+                case FailureKind.SglVersionMismatch:
                 case FailureKind.UnsupportedGameplayTransport:
                     return false;
                 default:

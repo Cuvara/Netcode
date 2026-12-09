@@ -36,5 +36,25 @@ namespace Cuvara.Netcode.Protocol
         /// </para>
         /// </remarks>
         public const string ProtocolVersionMismatch = "protocol_version_mismatch";
+
+        /// <summary>
+        /// The game server refused this client because the Shared.GameLogic content id it
+        /// sent (<c>JoinTokenRequest.SglId</c>) differs from the server's own, or because it
+        /// sent none while the server requires one (<c>GAMESERVER_REQUIRE_SGL_ID=1</c>).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Arrives as <c>JoinTokenResponse.Error</c> from the game server only, never from
+        /// the gateway and never as a kick: the refusal happens during the handshake, next
+        /// to the server's own id in <c>JoinTokenResponse.SglId</c>. Declared here for the
+        /// same reason as <see cref="ProtocolVersionMismatch"/>.
+        /// </para>
+        /// <para>
+        /// <b>Never retry it.</b> The client and the server were built against different
+        /// shared game logic; nothing the client can do at runtime changes the answer. It
+        /// needs a different build.
+        /// </para>
+        /// </remarks>
+        public const string SglVersionMismatch = "sgl_version_mismatch";
     }
 }

@@ -19,6 +19,7 @@ namespace Cuvara.Netcode.Tests.Editor
         [TestCase("invalid auth request", "AuthRejected")]
         [TestCase("map is not available", "MapUnavailable")]
         [TestCase(KickReasons.ProtocolVersionMismatch, "ProtocolVersionMismatch")]
+        [TestCase(KickReasons.SglVersionMismatch, "SglVersionMismatch")]
         [TestCase(TransportKinds.UnsupportedGameplayTransport, "UnsupportedGameplayTransport")]
         [TestCase("session expired", "SessionExpired")]
         [TestCase("rate limited", "RateLimited")]
@@ -67,6 +68,16 @@ namespace Cuvara.Netcode.Tests.Editor
                     FailureClassifier.ReconnectDecisionFor(kind);
                 }, kind.ToString());
             }
+        }
+
+        [Test]
+        public void SglVersionMismatch_IsTerminalEverywhere_LikeAProtocolVersionMismatch()
+        {
+            var kind = FailureClassifier.Classify(new NetworkException("x", KickReasons.SglVersionMismatch, "a", "b"));
+            Assert.That(kind, Is.EqualTo(FailureKind.SglVersionMismatch));
+            Assert.That(FailureClassifier.IsPermanentForReconnect(kind), Is.True);
+            Assert.That(FailureClassifier.IsRetryableByJoinLoop(kind), Is.False);
+            Assert.That(FailureClassifier.ReconnectDecisionFor(kind), Is.EqualTo(ReconnectDecision.Never));
         }
 
         [Test]

@@ -26,6 +26,7 @@ namespace Cuvara.Netcode.Tests.Editor
             Row("invalid auth request", true, true),
             Row("map is not available", true, true), // NG-21: permanent for reconnect, retried by the join loop
             Row(KickReasons.ProtocolVersionMismatch, true, false),
+            Row(KickReasons.SglVersionMismatch, true, false), // new in 0.53.0: terminal like the protocol version
             Row(TransportKinds.UnsupportedGameplayTransport, true, false),
             Row("session expired", false, false),
             Row("rate limited", false, false),

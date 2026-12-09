@@ -66,6 +66,25 @@ namespace Cuvara.Netcode.Tests.Editor
         }
 
         [Test]
+        public void ServerSglId_IsEmptyByDefault_AndKeptWhenGiven()
+        {
+            Assert.That(default(NetworkClientDiagnostics).ServerSglId, Is.Not.Null.And.Empty);
+            Assert.That(With().ServerSglId, Is.Not.Null.And.Empty, "the overload without an id records none");
+
+            const string id = "sgl1-sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            var d = new NetworkClientDiagnostics(
+                NetworkClientState.InWorld, 1, 3u, 0L, 0u, 0L, 0, 0L, 0L, 0L, 0L, 0L, 0L,
+                0L, 0L, 0, 0L, 0L, 0L, 0L, 0, 0, id);
+            Assert.That(d.ServerSglId, Is.EqualTo(id));
+            Assert.That(d.ServerProtocolVersion, Is.EqualTo(3u));
+
+            var fromNull = new NetworkClientDiagnostics(
+                NetworkClientState.InWorld, 1, 3u, 0L, 0u, 0L, 0, 0L, 0L, 0L, 0L, 0L, 0L,
+                0L, 0L, 0, 0L, 0L, 0L, 0L, 0, 0, null);
+            Assert.That(fromNull.ServerSglId, Is.Not.Null.And.Empty);
+        }
+
+        [Test]
         public void ReadingTheStruct_AllocatesNothing()
         {
             var d = With(rtt: 30, bytesSent: 100, bytesReceived: 200, snapshots: 5);

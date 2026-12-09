@@ -555,6 +555,29 @@ Every v3 field uses its `wire.proto` snake_case name, identical to the Go struct
 `character_id`, `seq`, `opcode`, `payload`, `ok`, `error`. The JSON reader now also reads
 `changed_fields`.
 
+## SGL content id (0.53.0)
+
+A client and a server on the same wire protocol version can still be built against different
+`Shared.GameLogic`. The join handshake now carries the content id so the server can refuse that
+pairing instead of letting prediction drift. Wire details: `WIRE-PROTOCOL.md` → "SGL content id".
+
+- **`NetworkSettings.SglId`** (string, default empty). Set it to Shared.GameLogic's `SglIdentity.Id`
+  (`sgl-v0.9.0` and later) in the application, for example
+  `new NetworkSettings { SglId = SglIdentity.Id }`. The package does not read `SglIdentity` itself:
+  it is tested against `sgl-v0.7.0`, and the id that matters is the one the application was built
+  with. **Empty means "not advertised"**: the join request is the legacy request, byte for byte. A
+  game server running with `GAMESERVER_REQUIRE_SGL_ID=1` refuses such a client.
+- **Refusal.** On `sgl_version_mismatch` the connect fails with a `NetworkException` whose
+  `IsSglVersionMismatch` is true, `ServerError` is `sgl_version_mismatch`, and `ClientSglId` and
+  `ServerSglId` hold both ids. Show "update your client". `FailureClassifier` marks it
+  `FailureKind.SglVersionMismatch`, permanent for the first-connect join loop and for the reconnect
+  policy: it is **never retried** and never starts a reconnect loop.
+- **Success.** `NetworkClient.ServerSglId` (and `GameSessionClient.ServerSglId`,
+  `NetworkClientDiagnostics.ServerSglId`) is the id the server echoed. **Empty means an old server**
+  that does not advertise one, so the client's id was not checked; the client logs a warning. If a
+  server that only warns admits a client whose id differs, the client logs a warning and stays
+  connected: the server owns that decision.
+
 ## Heartbeat — implemented once
 
 Both hops ping every **10 s** and drop a peer after **30 s** without a pong, so
@@ -630,6 +653,7 @@ keeps about its link, read in one call on the main thread, allocating nothing (a
 |---|---|---|
 | `State`, `Generation` | connection state; operation generation | `Disconnected` / no operation yet |
 | `ServerProtocolVersion` | wire version the game server announced at join | no session |
+| `ServerSglId` | Shared.GameLogic content id the game server echoed at join (a string, never null) | empty: no session, or an old server that does not advertise one |
 | `RttMs` | last heartbeat round trip | no pong yet |
 | `KcpRtoMs`, `KcpSilenceMs`, `KcpPendingSendSegments` | KCP retransmission timeout, server silence counted so far, unacknowledged send segments | no KCP session, or healthy link |
 | `DatagramsReceived`, `DatagramsRejected` | UDP datagrams accepted; discarded (decrypt or checksum failure) | none yet |

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.53.0] - 2026-12-09
+
+- **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` empty sends the same bytes as 0.52.0 and works with the same servers. A server that predates `sgl_id` ignores the field, and the id is then not checked.
+
+### Added
+
+- **`sgl_id` in the join handshake.** `JoinTokenRequest.SglId` (proto field 3) and `JoinTokenResponse.SglId` (proto field 7), in both codecs (`ProtobufWireCodec`, `JsonWireCodec`). An empty id is omitted in both encodings.
+- **`NetworkSettings.SglId`** (default empty = not advertised). Set it to Shared.GameLogic's `SglIdentity.Id` (`sgl-v0.9.0`+). The package does not reference `SglIdentity`.
+- **Named failure for a build mismatch.** The game server's `sgl_version_mismatch` refusal surfaces as a `NetworkException` with `IsSglVersionMismatch`, `ClientSglId` and `ServerSglId`, and as `FailureKind.SglVersionMismatch`. It is permanent: neither the join loop nor the reconnect policy retries it. `KickReasons.SglVersionMismatch` names the string.
+- **`ServerSglId`** on `GameSessionClient`, `NetworkClient` and `NetworkClientDiagnostics` (new constructor overload; the old one stays). Empty means an old server that did not check the client's id.
+
+### Changed
+
+- `Runtime/Protocol/Generated/Wire.cs` is regenerated from the server's `wire.proto` (byte for byte).
+- A successful join logs a warning when the client advertised an id and the server echoed none, or echoed a different one it still admitted.
+
+### Tests
+
+- Request carries the configured id in both encodings, and nothing when empty (`SglIdWireTests`).
+- A mismatch refusal maps to the named failure with both ids, an empty echo is handled, and no reconnect loop starts (`SglIdRefusalTests`, `SglIdSessionTests`, `FailureClassifierTests`, `NetworkClientDiagnosticsTests`).
+
 ## [0.52.0] - 2026-11-30
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.51.0. Requires Unity 6000.6.

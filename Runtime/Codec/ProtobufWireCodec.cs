@@ -204,6 +204,9 @@ namespace Cuvara.Netcode.Codec
                     {
                         Token = m.Token ?? string.Empty,
                         ProtocolVersion = m.ProtocolVersion,
+                        // proto3 elides an empty string, so an unset id costs no bytes and
+                        // an old server simply never sees field 3.
+                        SglId = m.SglId ?? string.Empty,
                     }.ToByteArray();
 
                 case Msg.InputMessage m:
@@ -305,6 +308,7 @@ namespace Cuvara.Netcode.Codec
                             TickRate = m.TickRate,
                             ProtocolVersion = m.ProtocolVersion,
                             CharacterId = m.CharacterId,
+                            SglId = m.SglId,
                         };
                     }
 
