@@ -229,6 +229,18 @@
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
   </ItemGroup>
 
+  <!--
+    Typed customer commands (ADR-36): Runtime/Commands is pure C# apart from
+    TypedCommandsExtensions.cs, the UniTask-bound send/attach shell over GameSessionClient and
+    NetworkClient, which stays Editor-only. CommandChannelErrors is the one file it needs from
+    Runtime/Client. The wire messages, the protobuf codec and INetLog come from the groups above.
+  -->
+  <ItemGroup>
+    <Compile Include="../../Runtime/Commands/*.cs" Exclude="../../Runtime/Commands/TypedCommandsExtensions.cs" />
+    <Compile Include="../../Runtime/Client/CommandChannelErrors.cs" />
+    <Compile Include="TypedCommands/*.cs" />
+  </ItemGroup>
+
   <!-- Diagnostics surface: the NetworkClientDiagnostics value and NetworkMetrics fed from it. -->
   <ItemGroup>
     <Compile Include="../../Runtime/Client/NetworkClientState.cs" />
