@@ -11,8 +11,8 @@ git tags and mirrors each tag as a registry version. A package is listed by one 
 
 ## Package definition
 
-Content of `data/packages/com.cuvara.netcode.yml`. Replace the two placeholders
-(`<submitter-github-login>`, `<submission-date>`) at submission time; nothing else changes.
+Content of `data/packages/com.cuvara.netcode.yml`. Replace `<submitter-github-login>` with the
+submitter's GitHub login and update `createdAt` to the submission time before submitting.
 
 ```yaml
 name: com.cuvara.netcode
@@ -26,21 +26,24 @@ displayName: Cuvara Netcode
 description: >-
   Client wire transport, codec, two-hop handshake (gateway to game server),
   snapshot resolution and world state management for the RPG MMO.
+aliases: []
+trackingMode: git
 hunter: <submitter-github-login>
 gitTagPrefix: v
 gitTagIgnore: ''
 minVersion: 0.53.0
 image: null
 readme: 'main:README.md'
-createdAt: <submission-date>
+createdAt: 1766400000000
 ```
 
 Notes:
 
 - `description` is the `package.json` description with the arrow written as "to", because the YAML
   file is plain ASCII in the OpenUPM repository.
-- `createdAt` is a Unix time in milliseconds (for example `1766400000000`). OpenUPM's own form fills
-  it in; set it by hand only when you open a pull request.
+- `createdAt` is a Unix time in milliseconds. The numeric example `1766400000000` must be updated
+  by the submitter to the actual submission time when opening a pull request.
+- `hunter` is a placeholder for the submitter's GitHub login; replace `<submitter-github-login>`.
 - `topics` must come from OpenUPM's topic list. `network` is on it. Add `multiplayer` only if the
   list at https://openupm.com/packages/ still carries it when you submit.
 - `readme: 'main:README.md'` points at the `main` branch. Change it to `develop:README.md` if the
