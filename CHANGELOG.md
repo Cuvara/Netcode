@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Quickstart sample** (`Samples~/Quickstart`): Nakama device auth and the `gateway_token` RPC over plain HTTP, the gateway hop, a KCP/UDP join, WASD movement and every player rendered as a primitive, with an on-screen status line. All endpoints come from a `ConnectionProfile` asset (`Profiles/LocalStack.asset`); without one it falls back to loopback defaults with a visible warning. It references only Cuvara Netcode, UniTask and Shared.GameLogic. README has a 5-minute two-client local run.
 - **`ConnectionProfile`** (`Assets > Create > Cuvara > Netcode > Connection Profile`), a `ScriptableObject` over the plain `[Serializable]` `ConnectionProfileData`: gateway host/port/TLS/pinned public certificate PEM/TLS target host, `requireSealedSession`, `requireServerIdentity`, Nakama scheme/host/port, a Nakama server key *reference* (a name), display-only tenant and stack ids, and a schema version (`CurrentSchemaVersion` = 1).
 - **`NetworkSettings.ApplyProfile` and `NetworkSettings.FromProfile`** map a profile onto the gateway settings. They reject an unsupported schema version and never set `TransportKey` or timings.
 - **`IServerKeySource`** with `EnvironmentServerKeySource`, `CommandLineServerKeySource`, `CompositeServerKeySource` and the opt-in `ResourcesServerKeySource`, so the Nakama server key is resolved at runtime and never stored in the asset.
