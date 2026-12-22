@@ -112,9 +112,13 @@ The sample lands in `Assets/Samples/Cuvara Netcode/<version>/Quickstart/`. Its o
    - The token is never stored in the project. The window shows only `Token set` and the last four characters. Never commit a token.
 4. Pick your **Tenant**.
 5. Pick your **Stack**. Select **Refresh** and check that the status and health are healthy. If they are not, ask your platform administrator before you continue.
-6. In **Write Connection Profile**, enter an asset path under `Assets/`, for example `Assets/Quickstart/HostedStack.asset`, and write the profile.
+6. In **Write Connection Profile**, enter an asset path under `Assets/`, for example `Assets/Quickstart/HostedStack.asset`.
+7. In **Nakama key ref**, enter the **name** of the variable that will hold your Nakama server key. This guide uses `CUVARA_NAKAMA_SERVER_KEY`. Enter a name, never the key value. If you leave the field empty, the profile keeps an empty reference and the sample falls back to the public `defaultkey`, which a hosted stack rejects.
+8. Select **Write**.
 
-The profile holds only non-secret fields: gateway host and port, TLS settings, the Nakama endpoint and the **name** of the Nakama server key (`nakamaServerKeyRef`). The window refuses the write if a secret appears.
+The profile holds only non-secret fields: gateway host and port, the TLS flag, the Nakama endpoint and the **name** of the Nakama server key (`nakamaServerKeyRef`). The window refuses the write if a secret appears.
+
+The window does not set the TLS pinned certificate or the TLS target host. If your gateway uses TLS with a pinned certificate, set those two fields in the asset yourself. See the TLS pin mismatch row in [Troubleshooting](#troubleshooting).
 
 The **Advanced** section overrides the platform base URL (`EditorPrefs` key `Cuvara.Hosting.BaseUrl`). Leave it empty for the real platform.
 
@@ -122,24 +126,42 @@ The **Advanced** section overrides the platform base URL (`EditorPrefs` key `Cuv
 
 1. Open `Assets/Samples/Cuvara Netcode/<version>/Quickstart/Scenes/Quickstart.unity`.
 2. Select the object with the `QuickstartClient` component. Drag your new `HostedStack.asset` into its **Profile** field. Keep **Map Id** at `map_01`, or use the map your stack serves.
-3. Provide the Nakama server key. The profile's `nakamaServerKeyRef` is a **name**. The client reads the value of that name at run time. Look at the name in the profile asset, then do one of these:
-   - **Environment variable.** Set a variable with that name before you start Unity. On Windows, set it in a terminal and start Unity from it:
+3. Provide the Nakama server key under the name you entered in **Nakama key ref** (`CUVARA_NAKAMA_SERVER_KEY` in this guide). The client reads the value of that name at run time. Use one of these:
+   - **Environment variable.** Set the variable, then start the Editor from the same shell. If the Editor is already open, close it first. Replace `<your-server-key>` with the key your platform administrator gives you.
 
-     ```bash
-     export <NAME>=<your-server-key>
+     PowerShell (Windows):
+
+     ```powershell
+     $env:CUVARA_NAKAMA_SERVER_KEY = '<your-server-key>'
+     & 'C:\Program Files\Unity\Hub\Editor\6000.6.<patch>f1\Editor\Unity.exe' -projectPath 'C:\path\to\YourProject'
      ```
 
-   - **Command line.** Start the Editor or the player with `--<NAME>=<your-server-key>`.
+     cmd (Windows):
+
+     ```bat
+     set CUVARA_NAKAMA_SERVER_KEY=<your-server-key>
+     "C:\Program Files\Unity\Hub\Editor\6000.6.<patch>f1\Editor\Unity.exe" -projectPath "C:\path\to\YourProject"
+     ```
+
+     macOS and Linux (bash or zsh):
+
+     ```bash
+     export CUVARA_NAKAMA_SERVER_KEY='<your-server-key>'
+     /path/to/Unity -projectPath /path/to/YourProject
+     ```
+
+     Start the Editor with its executable, as shown. A Unity Hub that is already running does not pick up a variable you set in a shell. Restart the Editor after you change a variable.
+   - **Command line.** Start the Editor or the player with `--CUVARA_NAKAMA_SERVER_KEY=<your-server-key>`. For the Editor, add it after `-projectPath`.
 
    The command line wins over the environment. Never write the key value into the profile or into any asset.
-4. If the stack uses a transport key, set `CUVARA_TRANSPORT_KEY` the same way. Your platform administrator tells you when this applies.
+4. If the stack uses a transport key, set `CUVARA_TRANSPORT_KEY` as an **environment variable** before you start Unity. The sample reads it only from the environment. A command-line argument does not work for it. Your platform administrator tells you when this applies.
 5. Press **Play**. The status line moves through the phases and ends in-world with `Players: 1`. `Other entities` counts mobs and can be above 0.
 
 ## 7. Start a second instance (~8 min)
 
 Pick one:
 
-- **Player build.** Open **File > Build Profiles**, add `Quickstart.unity` to the scene list, and select **Build And Run**. Keep the Editor in Play mode. Give the player the same server key by environment variable or `--<NAME>=<your-server-key>`.
+- **Player build.** Open **File > Build Profiles**, add `Quickstart.unity` to the scene list, and select **Build And Run**. Keep the Editor in Play mode. A player that **Build And Run** starts inherits the environment of the Editor, so it sees the variables you set in step 6. To start the player yourself, set `CUVARA_NAKAMA_SERVER_KEY` in the shell that starts it, or pass `--CUVARA_NAKAMA_SERVER_KEY=<your-server-key>`. `CUVARA_TRANSPORT_KEY`, if the stack needs it, works only as an environment variable.
 - **Multiplayer Play Mode.** Install `com.unity.multiplayer.playmode` and enable a virtual player. It runs the same scene in a second instance.
 
 Both instances must show **`Players: 2`**. Move one with WASD or the arrow keys. The other instance sees the primitive move. You now run a game against a hosted stack.
@@ -161,8 +183,8 @@ For ports, keys and more troubleshooting, see [NETWORKING.md](https://github.com
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Stuck on `Connecting` after the gateway hop | **UDP blocked.** Game traffic is KCP/UDP only. There is no TCP fallback. A firewall, VPN or network blocks outbound UDP to the game server port. | Open outbound UDP to the game server port. Try another network, for example without a VPN. Ask your platform administrator for the port. |
-| Gateway hop fails with a TLS handshake error | **TLS pin mismatch.** The pinned certificate PEM in the profile does not match the gateway certificate, or `gatewayTlsTargetHost` is wrong. | Write the profile again from **Window > Cuvara > Hosting** after a certificate rotation. Check the TLS target host. |
-| Nakama auth returns 401, or the sample falls back to `defaultkey` | **Wrong server key reference.** `nakamaServerKeyRef` names a variable that is not set, or the value is wrong. | Set the environment variable, or pass `--<NAME>=<value>`, using the exact name in the profile. Restart Unity after you set an environment variable. |
+| Gateway hop fails with a TLS handshake error | **TLS pin mismatch.** `gatewayTlsPinnedCertificatePem` in the profile does not match the gateway certificate, or `gatewayTlsTargetHost` is wrong. The Hosting window does not write either field, and it keeps the values already in an existing asset. Writing the profile again does not refresh them. | Select the profile asset. In the Inspector, set `gatewayTlsPinnedCertificatePem` to the **public** gateway certificate (PEM) your administrator provides, for example after a certificate rotation. Set `gatewayTlsTargetHost` to the host name in that certificate. Never paste a private key. |
+| Nakama auth returns 401, or the sample falls back to `defaultkey` | **Wrong server key reference.** `nakamaServerKeyRef` is empty (the **Nakama key ref** field was empty when you wrote the profile), or it names a variable that is not set, or the value is wrong. | In the Hosting window, enter `CUVARA_NAKAMA_SERVER_KEY` in **Nakama key ref** and write the profile again, or set `nakamaServerKeyRef` in the asset Inspector. Then set the variable of that exact name, or pass `--CUVARA_NAKAMA_SERVER_KEY=<value>`. Restart Unity after you set an environment variable. The status line shows `Nakama key: resolved from '<name>'` when it works. |
 | **Window > Cuvara > Hosting** is missing | `com.cuvara.netcode` is older than 0.54.0, so the `Cuvara.Hosting.Editor` assembly is compiled out. Or packages were installed in the wrong order. | Install `com.cuvara.netcode` v0.54.0 or later, then reinstall `com.cuvara.hosting`. Follow the order in step 3. |
 | Write Connection Profile is refused | Asset Serialization Mode is not **Force Text**, or a secret was found in the asset. | Set the mode to **Force Text**. Check that no token is in the fields you entered. |
 | Hosting window shows 401 | The API token is missing, expired or wrong. | Paste a valid token in **API token** and select **Save**. |
