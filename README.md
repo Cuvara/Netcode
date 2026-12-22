@@ -155,6 +155,8 @@ All four are imported from the Package Manager and all four need a running backe
 
 See `Documentation~/NETCODE.md` for architecture details, wire protocol spec, and handshake sequence.
 
+See `Documentation~/SUPPORT-POLICY.md` for the support window, feature support classes, tested configurations, the compatibility rows from the cross-package matrix, and how to report an issue.
+
 ## Branching and releases
 
 **`develop` is the integration branch.** Pull requests target it, release tags are cut on
