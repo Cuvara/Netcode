@@ -19,7 +19,7 @@ The gateway is a redirector and is **never** in the gameplay data path (ADR-3).
 
 ```
 1. client -> gateway      auth{token}              -> auth_resp{ok, user_id}
-2. client -> gateway      enter_world{map_id}      -> enter_world_resp{server_addr, join_token, transport}
+2. client -> gateway      enter_world{map_id, sgl_id, engine_contract}      -> enter_world_resp{server_addr, join_token, transport}
 3. client -> game server  join_token{token}        -> join_token_resp{ok, user_id}      (direct, not proxied)
 4. client -> game server  input{...}      per tick
    game server -> client  snapshot{...}   per tick
@@ -667,6 +667,57 @@ pairing instead of letting prediction drift. Wire details: `WIRE-PROTOCOL.md` �
   that does not advertise one, so the client's id was not checked; the client logs a warning. If a
   server that only warns admits a client whose id differs, the client logs a warning and stays
   connected: the server owns that decision.
+
+## SGL compatibility check at the gateway (0.54.0)
+
+From 0.54.0 the gateway checks the build at `enter_world`, **before** the game server hop, so a
+mismatched client fails fast and never reaches a game server. The 0.53.0 game server check stays as
+the second line. Wire details: `WIRE-PROTOCOL.md` → "SGL content id".
+
+- **`NetworkSettings.EngineContract`** (string, default empty). The engine contract is a
+  `MAJOR.MINOR` string, for example `"1.2"`. Set it to Shared.GameLogic's generated
+  `SglIdentity.EngineContract`, for example
+  `new NetworkSettings { SglId = SglIdentity.Id, EngineContract = SglIdentity.EngineContract }`.
+  The package does not read `SglIdentity` itself. **Empty means "not advertised"**. After you bump
+  Shared.GameLogic, regenerate `SglIdentity.cs` so both constants follow the new build.
+- **What is sent.** `GatewayClient` puts `NetworkSettings.SglId` and `EngineContract` into the
+  `enter_world` request (`EnterWorldRequest.sgl_id`, `engine_contract`). The gateway answers a
+  refusal with the server's own values (`EnterWorldResponse.server_sgl_id`,
+  `server_engine_contract`).
+- **Rule.** The ids must be equal. The engine contracts are compatible when the MAJOR parts are equal
+  and the server MINOR is greater than or equal to the client MINOR. An empty value on either side
+  is admitted, unless the gateway runs with `--require-sgl-id`; then an empty client id is refused.
+- **Refusals.** The connect fails with a `NetworkException`. `Refusal` is a `NetworkRefusal`
+  (`None`, `SglVersionMismatch`, `EngineContractMismatch`). `ServerError` is `sgl_version_mismatch`
+  or `engine_contract_mismatch` (`KickReasons.EngineContractMismatch`). `ClientSglId` and
+  `ServerSglId` carry both ids; `ClientEngineContract` and `ServerEngineContract` carry both
+  contracts. `IsSglVersionMismatch` and `IsEngineContractMismatch` are shortcuts. `FailureClassifier`
+  marks them `FailureKind.SglVersionMismatch` and `FailureKind.EngineContractMismatch`. Both are
+  permanent: the join loop and the reconnect policy **never retry** them.
+
+```csharp
+try
+{
+    await client.ConnectAsync("map_01", ct);
+}
+catch (NetworkException ex)
+{
+    switch (ex.Refusal)
+    {
+        case NetworkRefusal.SglVersionMismatch:
+            ShowUpdateClient(ex.ClientSglId, ex.ServerSglId);
+            break;
+        case NetworkRefusal.EngineContractMismatch:
+            ShowUpdateClient(ex.ClientEngineContract, ex.ServerEngineContract);
+            break;
+        default:
+            throw;
+    }
+}
+```
+
+`WireProtocolVersion.Current` stays 3. A client that leaves both settings empty sends the legacy
+request, byte for byte.
 
 ## Heartbeat — implemented once
 

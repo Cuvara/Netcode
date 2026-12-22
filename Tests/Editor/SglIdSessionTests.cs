@@ -22,7 +22,11 @@ namespace Cuvara.Netcode.Tests.Editor
     /// scripted gateway and game server: the configured id reaches the join request on the wire,
     /// an empty one sends nothing, a <c>sgl_version_mismatch</c> refusal surfaces as a named
     /// failure carrying both ids and is never asked again, and the server's echo lands in the
-    /// diagnostics.
+    /// diagnostics. The gateway hop is covered too: <see cref="NetworkSettings.SglId"/> and
+    /// <see cref="NetworkSettings.EngineContract"/> reach <c>enter_world</c>, and a gateway
+    /// <c>sgl_version_mismatch</c> or <c>engine_contract_mismatch</c> surfaces as a
+    /// <see cref="NetworkException"/> with its <see cref="NetworkRefusal"/> code and all four
+    /// values, without dialling a game server.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -176,6 +180,11 @@ namespace Cuvara.Netcode.Tests.Editor
             {
                 lock (Seen) return Seen.FindAll(f => f.Type == MsgType.JoinToken);
             }
+
+            public List<ClientFrame> EnterWorldRequests()
+            {
+                lock (Seen) return Seen.FindAll(f => f.Type == MsgType.EnterWorld);
+            }
         }
 
         // -- server frames, in the encoding the client speaks ----------------------------
@@ -250,6 +259,31 @@ namespace Cuvara.Netcode.Tests.Editor
             }
         };
 
+        /// <summary>A gateway refusal on enter_world, carrying the server's id and contract.</summary>
+        private static byte[] AssignRefused(bool proto, string error, string serverSglId, string serverContract) => proto
+            ? Proto(MsgType.EnterWorldResp, new Pb.EnterWorldResponse
+            {
+                Error = error, ServerSglId = serverSglId, ServerEngineContract = serverContract,
+            })
+            : Json(MsgType.EnterWorldResp,
+                "{\"error\":\"" + error + "\",\"server_sgl_id\":\"" + serverSglId +
+                "\",\"server_engine_contract\":\"" + serverContract + "\"}");
+
+        /// <summary>Gateway: auth ok; every enter_world refused with <paramref name="error"/>.</summary>
+        private static Func<ClientFrame, List<byte[]>> RefusingGateway(
+            bool proto, string error, string serverSglId, string serverContract) => frame =>
+        {
+            switch (frame.Type)
+            {
+                case MsgType.Auth:
+                    return new List<byte[]> { AuthOk(proto) };
+                case MsgType.EnterWorld:
+                    return new List<byte[]> { AssignRefused(proto, error, serverSglId, serverContract) };
+                default:
+                    return null;
+            }
+        };
+
         private static Func<ClientFrame, List<byte[]>> GameServer(byte[] joinReply) => frame =>
             frame.Type == MsgType.JoinToken ? new List<byte[]> { joinReply } : null;
 
@@ -271,10 +305,41 @@ namespace Cuvara.Netcode.Tests.Editor
             return body.TryGetMember("sgl_id", out var id) ? id.AsString() : null;
         }
 
+        /// <summary>
+        /// The <c>sgl_id</c> and <c>engine_contract</c> the client put in enter_world; null for a
+        /// field absent from the wire.
+        /// </summary>
+        private static (string SglId, string EngineContract) SentCompat(ClientFrame enter)
+        {
+            if (enter.Encoding == WireEncoding.Protobuf)
+            {
+                var envelope = Pb.Envelope.Parser.ParseFrom(enter.Body);
+                var request = Pb.EnterWorldRequest.Parser.ParseFrom(envelope.Payload);
+                // proto3 elides an empty string, so empty here IS "absent on the wire".
+                return (request.SglId.Length == 0 ? null : request.SglId,
+                    request.EngineContract.Length == 0 ? null : request.EngineContract);
+            }
+
+            var payload = Cuvara.Netcode.Json.JsonParser.Parse(Encoding.UTF8.GetString(enter.Body));
+            Assert.That(payload.TryGetMember("payload", out var body), Is.True);
+            return (body.TryGetMember("sgl_id", out var id) ? id.AsString() : null,
+                body.TryGetMember("engine_contract", out var contract) ? contract.AsString() : null);
+        }
+
         // -- harness ------------------------------------------------------------------------
 
         private static IWireCodec Codec(bool proto) =>
             proto ? (IWireCodec)new ProtobufWireCodec() : new JsonWireCodec();
+
+        private const string ClientContract = "1.2";
+        private const string ServerContract = "1.1";
+
+        private static NetworkSettings Settings(string sglId, string engineContract)
+        {
+            var settings = Settings(sglId);
+            settings.EngineContract = engineContract;
+            return settings;
+        }
 
         private static NetworkSettings Settings(string sglId) => new NetworkSettings
         {
@@ -410,6 +475,10 @@ namespace Cuvara.Netcode.Tests.Editor
             var joins = factory.JoinRequests();
             Assert.That(joins.Count, Is.EqualTo(1));
             Assert.That(SentSglId(joins[0]), Is.Null, "an empty setting must not put sgl_id on the wire");
+            var enters = factory.EnterWorldRequests();
+            Assert.That(enters.Count, Is.EqualTo(1));
+            Assert.That(SentCompat(enters[0]), Is.EqualTo(((string)null, (string)null)),
+                "empty settings must not put sgl_id or engine_contract in enter_world");
             if (proto)
             {
                 // The legacy request, byte for byte.
@@ -591,6 +660,91 @@ namespace Cuvara.Netcode.Tests.Editor
             Assert.That(client.ServerSglId, Is.EqualTo(ServerId));
             Assert.That(client.GetDiagnostics().ServerSglId, Is.EqualTo(ServerId));
             Assert.That(log.Count("W ", "Shared.GameLogic ids differ"), Is.EqualTo(1), log.ToString());
+            client.Dispose();
+        }
+
+        // -- the gateway hop: enter_world carries both values ---------------------------------
+
+        [UnityTest]
+        public IEnumerator ConfiguredIdAndContract_ReachEnterWorld_Json() => ConfiguredValuesReachEnterWorld(false);
+
+        [UnityTest]
+        public IEnumerator ConfiguredIdAndContract_ReachEnterWorld_Protobuf() => ConfiguredValuesReachEnterWorld(true);
+
+        private static IEnumerator ConfiguredValuesReachEnterWorld(bool proto)
+        {
+            var factory = new ScriptedFactory()
+                .Then(Gateway(proto))
+                .Then(GameServer(JoinReply(proto, true, null, ClientId)));
+            var log = new RecordingLog();
+            var client = new NetworkClient(
+                Settings(ClientId, ClientContract), factory, Codec(proto), log, new StaticAuth());
+            var result = StartConnect(client);
+            for (var t = Deadline(); !result.Done && DateTime.UtcNow < t;) yield return null;
+            Assert.That(result.Done, Is.True, "connect never finished");
+
+            Assert.That(result.Failure, Is.Null, result.Failure + "\n" + log);
+            var enters = factory.EnterWorldRequests();
+            Assert.That(enters.Count, Is.EqualTo(1));
+            Assert.That(enters[0].Encoding, Is.EqualTo(proto ? WireEncoding.Protobuf : WireEncoding.Json));
+            Assert.That(SentCompat(enters[0]), Is.EqualTo((ClientId, ClientContract)));
+            // The join request still carries the id; the contract is a gateway-hop field only.
+            Assert.That(SentSglId(factory.JoinRequests()[0]), Is.EqualTo(ClientId));
+            Assert.That(client.State, Is.EqualTo(NetworkClientState.InWorld));
+            client.Dispose();
+        }
+
+        [Test]
+        public void DefaultEngineContract_IsEmpty_NotNull()
+        {
+            Assert.That(new NetworkSettings().EngineContract, Is.Not.Null.And.Empty);
+        }
+
+        // -- the gateway hop: both refusals are named, carry four values, never retried -------
+
+        [UnityTest]
+        public IEnumerator GatewaySglRefusal_IsNamed_AndNeverDialsAGameServer_Json() =>
+            GatewayRefusalIsTerminal(false, KickReasons.SglVersionMismatch, NetworkRefusal.SglVersionMismatch);
+
+        [UnityTest]
+        public IEnumerator GatewaySglRefusal_IsNamed_AndNeverDialsAGameServer_Protobuf() =>
+            GatewayRefusalIsTerminal(true, KickReasons.SglVersionMismatch, NetworkRefusal.SglVersionMismatch);
+
+        [UnityTest]
+        public IEnumerator GatewayContractRefusal_IsNamed_AndNeverDialsAGameServer_Json() =>
+            GatewayRefusalIsTerminal(false, KickReasons.EngineContractMismatch, NetworkRefusal.EngineContractMismatch);
+
+        [UnityTest]
+        public IEnumerator GatewayContractRefusal_IsNamed_AndNeverDialsAGameServer_Protobuf() =>
+            GatewayRefusalIsTerminal(true, KickReasons.EngineContractMismatch, NetworkRefusal.EngineContractMismatch);
+
+        private static IEnumerator GatewayRefusalIsTerminal(bool proto, string error, NetworkRefusal refusal)
+        {
+            // JoinAttempts is 3 and the script has only the gateway: a retry that redialled
+            // would fail at Create, and one that reused the gateway would show a second
+            // enter_world.
+            var factory = new ScriptedFactory()
+                .Then(RefusingGateway(proto, error, ServerId, ServerContract));
+            var log = new RecordingLog();
+            var client = new NetworkClient(
+                Settings(ClientId, ClientContract), factory, Codec(proto), log, new StaticAuth());
+            var result = StartConnect(client);
+            for (var t = Deadline(); !result.Done && DateTime.UtcNow < t;) yield return null;
+            Assert.That(result.Done, Is.True, "connect never finished");
+
+            Assert.That(result.Failure, Is.InstanceOf<NetworkException>(), result.Failure + "\n" + log);
+            var ex = (NetworkException)result.Failure;
+            Assert.That(ex.ServerError, Is.EqualTo(error));
+            Assert.That(ex.Refusal, Is.EqualTo(refusal));
+            Assert.That(ex.ClientSglId, Is.EqualTo(ClientId));
+            Assert.That(ex.ServerSglId, Is.EqualTo(ServerId));
+            Assert.That(ex.ClientEngineContract, Is.EqualTo(ClientContract));
+            Assert.That(ex.ServerEngineContract, Is.EqualTo(ServerContract));
+
+            Assert.That(factory.EnterWorldRequests().Count, Is.EqualTo(1), "the join loop asked again:\n" + log);
+            Assert.That(factory.JoinRequests().Count, Is.Zero, "a refused assignment must not reach a game server");
+            Assert.That(factory.Created.Count, Is.EqualTo(1), "the gateway only, nothing more");
+            Assert.That(client.State, Is.EqualTo(NetworkClientState.Disconnected));
             client.Dispose();
         }
 
