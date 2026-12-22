@@ -403,5 +403,35 @@ namespace Cuvara.Netcode.Client
         /// produced it.
         /// </summary>
         public int SendQueueCapacity { get; set; } = 64;
+
+        /// <summary>Maps a supported connection profile onto this instance without changing transport keys or timing.</summary>
+        public NetworkSettings ApplyProfile(ConnectionProfileData profile)
+        {
+            if (profile == null)
+            {
+                throw new ArgumentNullException(nameof(profile));
+            }
+            if (!profile.IsSchemaSupported)
+            {
+                throw new ArgumentException(
+                    $"Unsupported profile schema version {profile.schemaVersion}; current version is {ConnectionProfileData.CurrentSchemaVersion}.",
+                    nameof(profile));
+            }
+
+            GatewayHost = profile.gatewayHost;
+            GatewayPort = profile.gatewayPort;
+            GatewayUseTls = profile.gatewayUseTls;
+            GatewayTlsPinnedCertificate = string.IsNullOrEmpty(profile.gatewayTlsPinnedCertificatePem) ? null : TlsOptions.FromPem(profile.gatewayTlsPinnedCertificatePem);
+            GatewayTlsTargetHost = profile.gatewayTlsTargetHost;
+            RequireSealedSession = profile.requireSealedSession;
+            RequireServerIdentity = profile.requireServerIdentity;
+            return this;
+        }
+
+        /// <summary>Creates settings mapped from a supported connection profile.</summary>
+        public static NetworkSettings FromProfile(ConnectionProfileData profile)
+        {
+            return new NetworkSettings().ApplyProfile(profile);
+        }
     }
 }
