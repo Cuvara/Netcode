@@ -360,8 +360,37 @@ namespace Samples.Quickstart
 
             _lines.Add("Phase: " + _phase);
             _lines.Add("User: " + (string.IsNullOrEmpty(_userId) ? "-" : _userId));
-            _lines.Add("World entities: " + (_client != null ? _client.World.Count : 0));
+            CountEntities(out var players, out var others);
+            _lines.Add("Players: " + players);
+            _lines.Add("Other entities: " + others);
             _lines.Add("WASD / arrow keys to move");
+        }
+
+        /// <summary>
+        /// Splits the visible world into players and everything else (mobs from the enemy
+        /// spawner, NPCs, items). Enumerates the concrete dictionary, so no allocation.
+        /// </summary>
+        private void CountEntities(out int players, out int others)
+        {
+            players = 0;
+            others = 0;
+            if (_client == null)
+            {
+                return;
+            }
+
+            // The codec resolves the wire enum to the lowercase string "player".
+            foreach (var pair in _client.World.EntityMap)
+            {
+                if (string.Equals(pair.Value.Type, "player", StringComparison.Ordinal))
+                {
+                    players++;
+                }
+                else
+                {
+                    others++;
+                }
+            }
         }
 
         private void DrawStatus()
