@@ -2,7 +2,7 @@
 
 Go from an empty Unity 6000.6 project to a game client running against a hosted stack in under one hour. You install the Cuvara packages, import the Quickstart sample, let the Cuvara Hosting window write a Connection Profile, and press Play in two instances.
 
-> **Release status.** This guide names `com.cuvara.netcode` **v0.54.0** and `com.cuvara.hosting` **v0.1.0**. Both tags are pending their release gates. Until the tags exist, the Git URLs below do not resolve.
+> **Release status.** This guide names `com.cuvara.netcode` **v0.55.0** and `com.cuvara.hosting` **v0.1.0**. Both tags are pending their release gates. Until the tags exist, the Git URLs below do not resolve.
 
 ## What you get
 
@@ -65,10 +65,10 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 1. Open **Window > Package Management > Package Manager**.
 2. Select **+ > Install package from git URL**. Install each URL below, one at a time. Wait for the compile to finish before the next one.
 
-   1. `com.cuvara.netcode` v0.54.0:
+   1. `com.cuvara.netcode` v0.55.0:
 
       ```text
-      https://github.com/Cuvara/Netcode.git#v0.54.0
+      https://github.com/Cuvara/Netcode.git#v0.55.0
       ```
 
    2. Shared.GameLogic (the manual dependency of `com.cuvara.netcode`):
@@ -86,14 +86,14 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 You can add the same packages as lines in `Packages/manifest.json` instead:
 
 ```json
-"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.54.0",
+"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.55.0",
 "com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0",
 "com.cuvara.hosting": "https://github.com/Cuvara/com.cuvara.hosting.git#v0.1.0"
 ```
 
 The Shared.GameLogic tag is the one recorded in the `x-manualDependencies` entry of the Netcode `package.json` for your Netcode version. If it differs from the one above, use the one in `package.json`.
 
-The Hosting Editor tools need `com.cuvara.netcode` 0.54.0 or later. With an older Netcode the `Cuvara.Hosting.Editor` assembly is compiled out and the window does not appear.
+The Hosting Editor tools need `com.cuvara.netcode` 0.55.0 or later. With an older Netcode the `Cuvara.Hosting.Editor` assembly is compiled out and the window does not appear.
 
 ## 4. Import the Quickstart sample (~3 min)
 
@@ -185,7 +185,7 @@ For ports, keys and more troubleshooting, see [NETWORKING.md](https://github.com
 | Stuck on `Connecting` after the gateway hop | **UDP blocked.** Game traffic is KCP/UDP only. There is no TCP fallback. A firewall, VPN or network blocks outbound UDP to the game server port. | Open outbound UDP to the game server port. Try another network, for example without a VPN. Ask your platform administrator for the port. |
 | Gateway hop fails with a TLS handshake error | **TLS pin mismatch.** `gatewayTlsPinnedCertificatePem` in the profile does not match the gateway certificate, or `gatewayTlsTargetHost` is wrong. The Hosting window does not write either field, and it keeps the values already in an existing asset. Writing the profile again does not refresh them. | Select the profile asset. In the Inspector, set `gatewayTlsPinnedCertificatePem` to the **public** gateway certificate (PEM) your administrator provides, for example after a certificate rotation. Set `gatewayTlsTargetHost` to the host name in that certificate. Never paste a private key. |
 | Nakama auth returns 401, or the sample falls back to `defaultkey` | **Wrong server key reference.** `nakamaServerKeyRef` is empty (the **Nakama key ref** field was empty when you wrote the profile), or it names a variable that is not set, or the value is wrong. | In the Hosting window, enter `CUVARA_NAKAMA_SERVER_KEY` in **Nakama key ref** and write the profile again, or set `nakamaServerKeyRef` in the asset Inspector. Then set the variable of that exact name, or pass `--CUVARA_NAKAMA_SERVER_KEY=<value>`. Restart Unity after you set an environment variable. The status line shows `Nakama key: resolved from '<name>'` when it works. |
-| **Window > Cuvara > Hosting** is missing | `com.cuvara.netcode` is older than 0.54.0, so the `Cuvara.Hosting.Editor` assembly is compiled out. Or packages were installed in the wrong order. | Install `com.cuvara.netcode` v0.54.0 or later, then reinstall `com.cuvara.hosting`. Follow the order in step 3. |
+| **Window > Cuvara > Hosting** is missing | `com.cuvara.netcode` is older than 0.55.0, so the `Cuvara.Hosting.Editor` assembly is compiled out. Or packages were installed in the wrong order. | Install `com.cuvara.netcode` v0.55.0 or later, then reinstall `com.cuvara.hosting`. Follow the order in step 3. |
 | Write Connection Profile is refused | Asset Serialization Mode is not **Force Text**, or a secret was found in the asset. | Set the mode to **Force Text**. Check that no token is in the fields you entered. |
 | Hosting window shows 401 | The API token is missing, expired or wrong. | Paste a valid token in **API token** and select **Save**. |
 | Yellow warning on screen | No profile is assigned to `QuickstartClient`. | Assign the profile. |
