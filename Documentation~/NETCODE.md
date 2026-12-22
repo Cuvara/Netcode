@@ -41,6 +41,9 @@ displaced by another login.
 
 `Client/NetworkClient` drives both hops and is the type to inject.
 
+A third connection, Nakama's realtime socket, carries chat, notifications and the matchmaker
+only (ADR-37). It is separate from both hops and optional: see `SOCIAL.md`.
+
 ## Assembly layout
 
 | Folder | Contents | Engine-free? |

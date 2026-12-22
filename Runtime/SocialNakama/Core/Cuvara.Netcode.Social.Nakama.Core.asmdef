@@ -1,0 +1,18 @@
+{
+    "name": "Cuvara.Netcode.Social.Nakama.Core",
+    "rootNamespace": "Cuvara.Netcode.Social.Nakama",
+    "references": [
+        "Cuvara.Netcode.Social",
+        "Cuvara.Netcode.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

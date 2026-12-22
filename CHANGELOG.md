@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-23
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
+
+### Added
+
+- **`Runtime/Social` (assembly `Cuvara.Netcode.Social`)**: the transport-neutral social client contract of ADR-37.
+  - Chat: `IChatService`, `ChatChannelId` (zone, party, guild and whisper join targets), `ChatMessage`, `ChatLimits` (200 UTF-16 code units, mask `*`, 64-byte room names, 1 message per second with burst 5), `ChatSendGuard` (empty, length, filter, then rate limit; a guard refusal takes no token, while a send to an unjoined channel or one waiting for a reconnect rejoin still takes one), `ChatSendRateLimiter` (thread-safe token bucket) and the `IChatFilter` seam with `PassThroughChatFilter`.
+  - Friends: `IFriendsService`, `Friend`, `FriendState`.
+  - Guilds: `IGuildService`, `Guild`, `GuildDetails`, `GuildMember`, `GuildRole`.
+  - Matchmaking: `IMatchmakingService`, `MatchmakingTicket`, `MatchmakingState`, `MatchFound`, `MatchmakerTimeout`, `MatchCancelled` with their reason constants, and `MatchIds` (the `m:` party id prefix; `MatchFound.PartyIdForEnterWorld` is the `party_id` of the existing enter-world call).
+  - `SocialException` with `SocialErrorCode`, and `SocialMainThread`, which raises every event on the Unity main thread.
+- **`Runtime/SocialNakama`**: the services on Nakama's realtime socket.
+  - `Cuvara.Netcode.Social.Nakama.Core` (always compiled, SDK-free): `NakamaSocialConnection` (connect, reconnect with backoff and jitter, close; the defaults are placeholders), `NakamaChatService` (a rejoin after a reconnect that fails for a non-refusal reason is retried `NakamaChatOptions.RejoinAttempts` times with a doubling `RejoinRetryDelay`, then the channel leaves and `ChannelLeft` is raised; background tasks never throw to a caller), `NakamaFriendsService`, `NakamaGuildService`, `NakamaMatchmakingService` and the `ISocialSocket` and `ISocialApi` seam. Notifications of another game are dropped.
+  - `Cuvara.Netcode.Social.Nakama` (compiled only when `com.heroiclabs.nakama-unity` is installed; define `CUVARA_NETCODE_NAKAMA`): the Nakama Unity SDK binding (SDK 3.9.0 to below 4.0.0) and `NakamaSocial.Create`. The binding maps the fixed matchmaker refusal messages to `Refused` and `InvalidArgument`.
+- `package.json` `x-optionalDependencies` names `com.heroiclabs.nakama-unity` 3.9.0.
+- `Documentation~/SOCIAL.md`: setup, per-feature usage, the ADR-37 matchmaking flow into enter-world, moderation and the limitations.
+
+### Tests
+
+- `Cuvara.Netcode.Social.Tests.Editor` (`Tests/Editor/Social`): channel ids, send guard order, rate limiter, match ids and views, `SocialMainThread`.
+- `Cuvara.Netcode.Social.Nakama.Tests.Editor` (`Tests/Editor/SocialNakama`): the services and the connection owner against a fake socket and a fake API (matched event to match id, cancel, rate limit before send, reconnect).
+
 ## [0.55.0] - 2026-12-23
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
