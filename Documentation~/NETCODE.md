@@ -234,6 +234,96 @@ The `Samples~/GatewayTlsProbe` scene runs both directions, plus an unpinned conn
 self-signed certificate and a factory asked for TLS with no options, and reports what
 actually happened rather than what was intended.
 
+## Connection profile
+
+A `ConnectionProfile` is one asset that says *where* a build connects: the gateway, its TLS
+pin, and the Nakama endpoint. It replaces hand-copying the same host, port and PEM text into
+code for every environment. Namespace `Cuvara.Netcode.Client`, assembly `Cuvara.Netcode.Runtime`
+(no VContainer).
+
+Create it with **Assets > Create > Cuvara > Netcode > Connection Profile**. The
+`ScriptableObject` is a thin wrapper; the data is the plain `[Serializable]`
+`ConnectionProfileData` in `profile.Data`, which the headless tests and non-Unity code use
+directly.
+
+```csharp
+// 1. Map the profile onto the settings the client already takes.
+var settings = NetworkSettings.FromProfile(profile.Data);
+// or, on settings you built yourself: settings.ApplyProfile(profile.Data);
+
+// 2. Resolve the Nakama server key by NAME, at runtime. Command line first, then environment.
+var keys = new CompositeServerKeySource(
+    new CommandLineServerKeySource(Environment.GetCommandLineArgs()),
+    new EnvironmentServerKeySource());
+string nakamaServerKey = profile.Data.ResolveNakamaServerKey(keys);
+```
+
+### Fields
+
+| Field | Default | Meaning |
+|---|---|---|
+| `schemaVersion` | `CurrentSchemaVersion` (1) | Profile format version. See below. |
+| `gatewayHost` | `127.0.0.1` | Gateway host. |
+| `gatewayPort` | `8000` | Gateway TCP port. |
+| `gatewayUseTls` | `false` | Use TLS on the gateway hop. |
+| `gatewayTlsPinnedCertificatePem` | empty | **Public** certificate in PEM text, for a pinned (for example self-signed dev) gateway. Empty means the platform trust store decides. |
+| `gatewayTlsTargetHost` | empty | TLS server name, when it differs from `gatewayHost`. |
+| `requireSealedSession` | `false` | Maps to `NetworkSettings.RequireSealedSession`. |
+| `requireServerIdentity` | `false` | Maps to `NetworkSettings.RequireServerIdentity`. |
+| `nakamaScheme` | `http` | Nakama URL scheme. |
+| `nakamaHost` | `127.0.0.1` | Nakama host. |
+| `nakamaPort` | `7350` | Nakama port. |
+| `nakamaServerKeyRef` | empty | A **name** (such as `NAKAMA_SERVER_KEY`), never the key. Must pass `ConnectionProfileData.IsValidKeyReferenceName`. |
+| `tenantId`, `stackId` | empty | Display only (which stack this profile points at). Nothing reads them for a decision. |
+
+Methods: `IsSchemaSupported`, `static IsValidKeyReferenceName(string)`, `BuildGatewayTlsOptions()`
+(the pinned certificate and target host as `TlsOptions`; `null` when TLS is off; no pin means
+the platform trust store decides) and `ResolveNakamaServerKey(IServerKeySource)`.
+
+`NetworkSettings.ApplyProfile(profile)` returns the same instance and **throws on an
+unsupported schema version**. `FromProfile` is the same on a new instance. They set gateway
+host, port, TLS flag, pin and target host, `RequireSealedSession` and `RequireServerIdentity`.
+They **never** set `TransportKey` or any timing: those are not connection *location*, and
+`TransportKey` is a secret.
+
+### The profile holds no secret
+
+No API token, JWT secret, transport key, password or server key value goes into a profile.
+The asset is committed to the repository and ends up in the build; anything in it is readable
+by every player and by every clone. This is why the Nakama field is a *reference* and the
+certificate field is the **public** PEM only (a pin is a public certificate, so the asset
+leaks nothing).
+
+A guard test (`ConnectionProfileTests`) enforces it: it fails if any serialized field of
+`ConnectionProfileData` has a name matching `token|secret|password|key` (case-insensitive), except
+`nakamaServerKeyRef`, which it asserts holds a name and not a value. Do not rename a field to
+slip past it; put the value in a key source instead.
+
+### Resolving the Nakama server key
+
+`IServerKeySource.TryResolve(string name, out string value)` returns true only for a
+non-empty value.
+
+| Source | Reads | Notes |
+|---|---|---|
+| `EnvironmentServerKeySource` | environment variable `name` | Servers, CI, editor launched from a shell. |
+| `CommandLineServerKeySource` | `--name=value` or `-name value` | Takes the argument array; pass `Environment.GetCommandLineArgs()`. |
+| `CompositeServerKeySource` | its sources, in order | First non-empty value wins. |
+| `ResourcesServerKeySource` | a `Resources` text asset (Unity only) | **Opt-in.** The text ships in the build, so use it only for development keys. |
+
+### Schema version
+
+`schemaVersion` is `ConnectionProfileData.CurrentSchemaVersion`. A profile with a version this
+package does not support (`IsSchemaSupported` is false) is refused by `ApplyProfile` rather
+than half-read, so a profile written by a newer package never silently loses a field. Adding a
+field that has a safe default does not need a bump; changing the meaning of one does.
+
+### Nakama fields are carried, not used
+
+`nakamaScheme`, `nakamaHost`, `nakamaPort` and the key reference are for the app's own Nakama
+client. Netcode does not talk to Nakama and `NetworkSettings` has no Nakama field, so
+`ApplyProfile` ignores them.
+
 ## Framing
 
 `[4-byte big-endian length][body]`, body at most 1 MiB. A length of zero, a
