@@ -24,21 +24,32 @@ namespace Cuvara.Netcode.Social
         public string Target { get; }
 
         /// <summary>Zone chat of a map: <c>zone.&lt;game&gt;.&lt;map_id&gt;</c>.</summary>
-        /// <exception cref="ArgumentException">A part is empty or contains '.'.</exception>
+        /// <exception cref="ArgumentException">
+        /// A part is empty or contains '.', or the whole name is longer than
+        /// <see cref="ChatLimits.MaxRoomNameBytes"/> bytes in UTF-8. The server checks the
+        /// game id and map id format; this factory checks only the length.
+        /// </exception>
         public static ChatChannelId Zone(string game, string mapId)
         {
             RequireSegment(game, nameof(game));
             RequireSegment(mapId, nameof(mapId));
-            return new ChatChannelId(ChatChannelKind.Zone, "zone." + game + "." + mapId);
+            string name = "zone." + game + "." + mapId;
+            RequireRoomNameLength(name, nameof(mapId));
+            return new ChatChannelId(ChatChannelKind.Zone, name);
         }
 
         /// <summary>Party chat: <c>party.&lt;game&gt;.&lt;party id&gt;</c>.</summary>
-        /// <exception cref="ArgumentException">A part is empty or contains '.'.</exception>
+        /// <exception cref="ArgumentException">
+        /// A part is empty or contains '.', or the whole name is longer than
+        /// <see cref="ChatLimits.MaxRoomNameBytes"/> bytes in UTF-8.
+        /// </exception>
         public static ChatChannelId Party(string game, string partyId)
         {
             RequireSegment(game, nameof(game));
             RequireSegment(partyId, nameof(partyId));
-            return new ChatChannelId(ChatChannelKind.Party, "party." + game + "." + partyId);
+            string name = "party." + game + "." + partyId;
+            RequireRoomNameLength(name, nameof(partyId));
+            return new ChatChannelId(ChatChannelKind.Party, name);
         }
 
         /// <summary>Guild chat: the target is the Nakama group id.</summary>
@@ -81,6 +92,13 @@ namespace Cuvara.Netcode.Social
         {
             if (string.IsNullOrWhiteSpace(value))
                 throw new ArgumentException("Value must not be empty.", paramName);
+        }
+
+        private static void RequireRoomNameLength(string name, string paramName)
+        {
+            if (System.Text.Encoding.UTF8.GetByteCount(name) > ChatLimits.MaxRoomNameBytes)
+                throw new ArgumentException(
+                    "Room name is longer than " + ChatLimits.MaxRoomNameBytes + " bytes.", paramName);
         }
 
         private static void RequireSegment(string value, string paramName)

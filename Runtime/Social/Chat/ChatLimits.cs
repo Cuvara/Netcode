@@ -12,6 +12,9 @@ namespace Cuvara.Netcode.Social
         /// <summary>Character that replaces a masked code unit.</summary>
         public const char MaskChar = '*';
 
+        /// <summary>Longest zone or party room name in UTF-8 bytes (the whole <c>zone.&lt;game&gt;.&lt;id&gt;</c> name). The server refuses a longer name.</summary>
+        public const int MaxRoomNameBytes = 64;
+
         /// <summary>Default send rate in messages per second (same as the server limiter).</summary>
         public const double DefaultMessagesPerSecond = 1.0;
 

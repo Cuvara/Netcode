@@ -29,43 +29,43 @@ namespace Cuvara.Netcode.Social
         event Action<Guild> MyGuildChanged;
 
         /// <summary>Creates a guild. The caller becomes its leader.</summary>
-        UniTask<Guild> CreateAsync(string name, string description, CancellationToken cancellationToken);
+        UniTask<Guild> CreateAsync(string name, string description, CancellationToken cancellationToken = default);
 
         /// <summary>Invites a user into the caller's guild (leader or officer).</summary>
-        UniTask InviteAsync(string userId, CancellationToken cancellationToken);
+        UniTask InviteAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>Accepts the invite the caller holds for a guild.</summary>
-        UniTask<Guild> AcceptInviteAsync(string guildId, CancellationToken cancellationToken);
+        UniTask<Guild> AcceptInviteAsync(string guildId, CancellationToken cancellationToken = default);
 
         /// <summary>Leaves the caller's guild.</summary>
-        UniTask LeaveAsync(CancellationToken cancellationToken);
+        UniTask LeaveAsync(CancellationToken cancellationToken = default);
 
         /// <summary>Removes a member from the caller's guild.</summary>
-        UniTask KickAsync(string userId, CancellationToken cancellationToken);
+        UniTask KickAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Promotes a member one step: member to officer; officer to leader, which transfers
         /// the leadership.
         /// </summary>
-        UniTask PromoteAsync(string userId, CancellationToken cancellationToken);
+        UniTask PromoteAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>Demotes an officer to member (leader only).</summary>
-        UniTask DemoteAsync(string userId, CancellationToken cancellationToken);
+        UniTask DemoteAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Lists the guilds of the session game, optionally by name prefix. Pass an empty
         /// cursor for the first page and the previous page's cursor for the next one. A limit
         /// of 0 selects the server default.
         /// </summary>
-        UniTask<GuildPage> ListAsync(string namePrefix, int limit, string cursor, CancellationToken cancellationToken);
+        UniTask<GuildPage> ListAsync(string namePrefix, int limit, string cursor, CancellationToken cancellationToken = default);
 
         /// <summary>Gets a guild and its members.</summary>
-        UniTask<GuildDetails> GetAsync(string guildId, CancellationToken cancellationToken);
+        UniTask<GuildDetails> GetAsync(string guildId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Gets the caller's own guild and its members, and refreshes <see cref="MyGuild"/>.
         /// Returns null when the caller is in no guild.
         /// </summary>
-        UniTask<GuildDetails> GetMyGuildAsync(CancellationToken cancellationToken);
+        UniTask<GuildDetails> GetMyGuildAsync(CancellationToken cancellationToken = default);
     }
 }

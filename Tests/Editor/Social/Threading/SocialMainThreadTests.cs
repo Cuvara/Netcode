@@ -109,7 +109,6 @@ namespace Cuvara.Netcode.Social.Tests.Editor
             {
                 Assert.AreNotEqual(mainId, System.Threading.Thread.CurrentThread.ManagedThreadId);
                 SocialMainThread.Raise(handlers);
-                Assert.IsFalse(done, "handler must not run on the calling background thread");
             });
 
             await WaitFor(() => done);

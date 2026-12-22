@@ -28,18 +28,18 @@ namespace Cuvara.Netcode.Social
         event Action<string, bool> PresenceChanged;
 
         /// <summary>Lists every edge of the local player (all states).</summary>
-        UniTask<IReadOnlyList<Friend>> ListAsync(CancellationToken cancellationToken);
+        UniTask<IReadOnlyList<Friend>> ListAsync(CancellationToken cancellationToken = default);
 
         /// <summary>Invites a user, or accepts that user's pending invite.</summary>
-        UniTask AddAsync(string userId, CancellationToken cancellationToken);
+        UniTask AddAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>Accepts an invite the local player received.</summary>
-        UniTask AcceptAsync(string userId, CancellationToken cancellationToken);
+        UniTask AcceptAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>Cancels or declines an invite, removes a friend, or unblocks a user.</summary>
-        UniTask RemoveAsync(string userId, CancellationToken cancellationToken);
+        UniTask RemoveAsync(string userId, CancellationToken cancellationToken = default);
 
         /// <summary>Blocks a user.</summary>
-        UniTask BlockAsync(string userId, CancellationToken cancellationToken);
+        UniTask BlockAsync(string userId, CancellationToken cancellationToken = default);
     }
 }

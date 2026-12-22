@@ -30,14 +30,19 @@ namespace Cuvara.Netcode.Social
         /// <summary>The outcome.</summary>
         public ChatSendStatus Status { get; }
 
-        /// <summary>The text to send (after the filter) when <see cref="Status"/> is <see cref="ChatSendStatus.Ok"/>; otherwise null.</summary>
+        /// <summary>The text to send (after the filter; the input when the filter returned no text or a masked text of another length) when <see cref="Status"/> is <see cref="ChatSendStatus.Ok"/>; otherwise null.</summary>
         public string Text { get; }
     }
 
     /// <summary>
-    /// The client-side checks of one chat send, in the ADR-37 order: empty, too long,
-    /// filter, rate limit. A rate limiter token is taken only when every earlier check
-    /// passed. Implementations of <see cref="IChatService.SendAsync"/> run this first.
+    /// The client-side checks of one chat send: empty, too long, filter, rate limit.
+    /// This order differs from the server hook order of ADR-37 (mute, rate limit, length,
+    /// filter) on purpose: the rate limit runs last on the client so that a send the client
+    /// refuses anyway never uses a token. A rate limiter token is taken only when every
+    /// earlier check passed. A <see cref="ChatFilterVerdict.Masked"/> text is used only when
+    /// it has the same length as the input; otherwise the input text is sent unmasked and the
+    /// server filter, which is authoritative, masks it. Implementations of
+    /// <see cref="IChatService.SendAsync"/> run this first.
     /// </summary>
     public sealed class ChatSendGuard
     {
@@ -71,7 +76,11 @@ namespace Cuvara.Netcode.Social
             if (!_limiter.TryAcquire())
                 return new ChatSendCheck(ChatSendStatus.RateLimited, null);
 
-            return new ChatSendCheck(ChatSendStatus.Ok, filtered.Text ?? text);
+            string toSend = filtered.Text;
+            if (toSend == null || toSend.Length != text.Length)
+                toSend = text;
+
+            return new ChatSendCheck(ChatSendStatus.Ok, toSend);
         }
 
         /// <summary>

@@ -182,6 +182,37 @@ namespace Cuvara.Netcode.Social.Tests.Editor
             Assert.AreEqual("keep", check.Text);
         }
 
+        private sealed class FixedTextFilter : IChatFilter
+        {
+            private readonly string _text;
+            public FixedTextFilter(string text) => _text = text;
+            public ChatFilterResult Filter(string text) => new ChatFilterResult(ChatFilterVerdict.Masked, _text);
+        }
+
+        [TestCase("")]
+        [TestCase("sh")]
+        [TestCase("a much longer masked text than the input")]
+        public void MaskedTextOfAnotherLength_IsTreatedAsTheInput(string masked)
+        {
+            var guard = new ChatSendGuard(new FixedTextFilter(masked), FrozenLimiter(1));
+
+            ChatSendCheck check = guard.Check("input");
+
+            Assert.AreEqual(ChatSendStatus.Ok, check.Status);
+            Assert.AreEqual("input", check.Text);
+        }
+
+        [Test]
+        public void MaskedTextOfTheSameLength_IsUsed()
+        {
+            var guard = new ChatSendGuard(new FixedTextFilter("*****"), FrozenLimiter(1));
+
+            ChatSendCheck check = guard.Check("input");
+
+            Assert.AreEqual(ChatSendStatus.Ok, check.Status);
+            Assert.AreEqual("*****", check.Text);
+        }
+
         private sealed class NullTextFilter : IChatFilter
         {
             public ChatFilterResult Filter(string text) => new ChatFilterResult(ChatFilterVerdict.Allowed, null);

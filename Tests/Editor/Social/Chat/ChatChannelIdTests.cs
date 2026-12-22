@@ -65,6 +65,35 @@ namespace Cuvara.Netcode.Social.Tests.Editor
         }
 
         [Test]
+        public void Zone_AcceptsNameOfExactly64Bytes_AndRefusesOneMore()
+        {
+            // "zone.rpg." is 9 bytes, so a 55 byte map id makes a 64 byte name.
+            ChatChannelId ok = ChatChannelId.Zone("rpg", new string('m', 55));
+            Assert.AreEqual(ChatLimits.MaxRoomNameBytes, System.Text.Encoding.UTF8.GetByteCount(ok.Target));
+
+            Assert.Throws<ArgumentException>(() => ChatChannelId.Zone("rpg", new string('m', 56)));
+        }
+
+        [Test]
+        public void Party_AcceptsNameOfExactly64Bytes_AndRefusesOneMore()
+        {
+            // "party.rpg." is 10 bytes, so a 54 byte party id makes a 64 byte name.
+            ChatChannelId ok = ChatChannelId.Party("rpg", new string('p', 54));
+            Assert.AreEqual(ChatLimits.MaxRoomNameBytes, System.Text.Encoding.UTF8.GetByteCount(ok.Target));
+
+            Assert.Throws<ArgumentException>(() => ChatChannelId.Party("rpg", new string('p', 55)));
+        }
+
+        [Test]
+        public void RoomName_LengthIsCountedInUtf8Bytes_NotChars()
+        {
+            // 28 two-byte characters = 56 bytes (> 55 allowed for a zone map id), 28 chars (< 55).
+            string map = new string('é', 28);
+
+            Assert.Throws<ArgumentException>(() => ChatChannelId.Zone("rpg", map));
+        }
+
+        [Test]
         public void GuildAndWhisper_RejectEmpty()
         {
             Assert.Throws<ArgumentException>(() => ChatChannelId.Guild(null));
