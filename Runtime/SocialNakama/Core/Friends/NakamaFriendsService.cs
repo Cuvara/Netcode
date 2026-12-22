@@ -152,7 +152,15 @@ namespace Cuvara.Netcode.Social.Nakama
             foreach (var id in ids) UpdateOnline(id, set.Contains(id));
         }
 
-        private void OnConnected() => FollowFriends(CancellationToken.None).Forget();
+        private void OnConnected() => FollowAfterConnectAsync().Forget();
+
+        // Forgotten task: a failed follow is dropped and presence stays offline until the next
+        // friends list refresh or reconnect repairs it. No exception escapes.
+        private async UniTask FollowAfterConnectAsync()
+        {
+            try { await FollowFriends(CancellationToken.None); }
+            catch (Exception) { }
+        }
         private void OnClosed()
         {
             List<string> ids;
@@ -210,8 +218,7 @@ namespace Cuvara.Netcode.Social.Nakama
                 }
                 SocialMainThread.Raise(FriendChanged, friend);
             }
-            catch (SocialException) { }
-            catch (ObjectDisposedException) { }
+            catch (Exception) { }
         }
 
         private static Friend ParseFriend(JsonValue value)

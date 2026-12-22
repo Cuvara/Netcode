@@ -87,6 +87,25 @@ namespace Cuvara.Netcode.Social.Nakama.Tests.Editor
             Assert.That(_socket.CountCalls("Follow:1"), Is.EqualTo(2));
         }
 
+        /// <summary>A follow that fails after a reconnect is dropped without an unobserved task exception.</summary>
+        [Test]
+        public async Task ReconnectFollowFailure_DoesNotEscape()
+        {
+            await _service.ListAsync();
+            _socket.OnFollow = ids => throw new SocialTransportException(4, "timeout");
+            var unobserved = new List<Exception>();
+            Action<Exception> handler = unobserved.Add;
+            Cysharp.Threading.Tasks.UniTaskScheduler.UnobservedTaskException += handler;
+            try
+            {
+                _socket.Drop();
+                await _socket.ConnectAsync(CancellationToken.None);
+            }
+            finally { Cysharp.Threading.Tasks.UniTaskScheduler.UnobservedTaskException -= handler; }
+            Assert.That(unobserved, Is.Empty);
+            Assert.That(_socket.CountCalls("Follow:1"), Is.EqualTo(2));
+        }
+
         /// <summary>Status joins and leaves become presence events.</summary>
         [Test]
         public async Task PresenceChangesAreRaised()

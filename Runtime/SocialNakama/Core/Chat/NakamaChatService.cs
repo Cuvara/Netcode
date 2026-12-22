@@ -20,6 +20,9 @@ namespace Cuvara.Netcode.Social.Nakama
         private readonly SocialSessionInfo _session;
         private readonly ChatSendGuard _guard;
         private readonly bool _autoJoinWhispers;
+        private readonly int _rejoinAttempts;
+        private readonly TimeSpan _rejoinRetryDelay;
+        private readonly Func<TimeSpan, CancellationToken, UniTask> _delay;
         private readonly object _gate = new object();
         private readonly SemaphoreSlim _membership = new SemaphoreSlim(1, 1);
         private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
@@ -38,14 +41,19 @@ namespace Cuvara.Netcode.Social.Nakama
         /// <param name="session">Local user and game.</param>
         /// <param name="guard">Send checks, or the default guard when null.</param>
         /// <param name="options">Options, or defaults when null. Values are copied.</param>
+        /// <param name="delay">Injectable rejoin retry delay; defaults to a realtime UniTask delay with immediate cancellation.</param>
         public NakamaChatService(ISocialSocket socket, ISocialApi api, SocialSessionInfo session,
-            ChatSendGuard guard = null, NakamaChatOptions options = null)
+            ChatSendGuard guard = null, NakamaChatOptions options = null,
+            Func<TimeSpan, CancellationToken, UniTask> delay = null)
         {
             _socket = socket ?? throw new ArgumentNullException(nameof(socket));
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _guard = guard ?? new ChatSendGuard();
             _autoJoinWhispers = options?.AutoJoinWhispers ?? true;
+            _rejoinAttempts = options?.RejoinAttempts ?? new NakamaChatOptions().RejoinAttempts;
+            _rejoinRetryDelay = options?.RejoinRetryDelay ?? new NakamaChatOptions().RejoinRetryDelay;
+            _delay = delay ?? DefaultDelay;
             _lifetimeToken = _lifetime.Token;
             _hasConnected = socket.IsConnected;
             _socket.Connected += OnConnected;
@@ -63,7 +71,11 @@ namespace Cuvara.Netcode.Social.Nakama
         /// <summary>Raised on the Unity main thread with stored, server-filtered text.</summary>
         public event Action<ChatMessage> MessageReceived;
 
-        /// <summary>Raised on the Unity main thread after a leave or a refused reconnect rejoin.</summary>
+        /// <summary>
+        /// Raised on the Unity main thread after a leave, a refused reconnect rejoin, or a reconnect rejoin
+        /// that still fails after <see cref="NakamaChatOptions.RejoinAttempts"/> attempts. The channel is no
+        /// longer joined; join it again to resume.
+        /// </summary>
         public event Action<ChatChannelId> ChannelLeft;
 
         /// <summary>Joins persistently with visible presence. An already joined channel is a no-op.</summary>
@@ -227,55 +239,83 @@ namespace Cuvara.Netcode.Social.Nakama
             RejoinAsync(generation).Forget();
         }
 
+        // Runs after a reconnect. Refused channels leave at once. Channels that fail for another reason
+        // (Unknown, Timeout, NotConnected) are retried with a doubling delay, up to _rejoinAttempts
+        // attempts, and then leave too, so no channel stays pending with a null id. The wait between
+        // rounds holds no lock, so Leave and Join stay responsive. No exception escapes: this runs
+        // as a forgotten task.
         private async UniTask RejoinAsync(long generation)
         {
             try
             {
-                await _membership.WaitAsync(_lifetimeToken);
-                var left = new List<ChatChannelId>();
-                SocialException failure = null;
-                try
+                TimeSpan wait = _rejoinRetryDelay;
+                for (int attempt = 1; ; attempt++)
                 {
-                    List<ChannelState> channels;
-                    lock (_gate)
-                    {
-                        if (_disposed || generation != _generation) return;
-                        channels = new List<ChannelState>(_joined.Values);
-                    }
-                    foreach (ChannelState state in channels)
-                    {
-                        lock (_gate) { if (_disposed || generation != _generation) return; }
-                        try
-                        {
-                            SocialChannel joined = await JoinTransportAsync(state.Channel, _lifetimeToken);
-                            lock (_gate)
-                            {
-                                if (_disposed || generation != _generation) return;
-                                RecordChannel(state, joined);
-                            }
-                        }
-                        catch (SocialException error)
-                        {
-                            lock (_gate)
-                            {
-                                if (_disposed || generation != _generation) return;
-                                if (IsJoinRefusal(error.Code))
-                                {
-                                    if (RemoveChannel(state)) left.Add(state.Channel);
-                                }
-                                else if (failure == null) failure = error;
-                            }
-                        }
-                    }
+                    bool pending = await RejoinRoundAsync(generation, attempt >= _rejoinAttempts);
+                    if (!pending) return;
+                    await _delay(wait, _lifetimeToken);
+                    lock (_gate) { if (_disposed || generation != _generation) return; }
+                    wait = wait.Ticks > TimeSpan.MaxValue.Ticks / 2 ? wait : TimeSpan.FromTicks(wait.Ticks * 2);
                 }
-                finally
-                {
-                    _membership.Release();
-                    foreach (ChatChannelId channel in left) SocialMainThread.Raise(ChannelLeft, channel);
-                }
-                if (failure != null) throw failure;
             }
-            catch (OperationCanceledException) when (_lifetimeToken.IsCancellationRequested) { }
+            catch (Exception)
+            {
+                // Cancellation, disposal or an unexpected transport error. Channels still pending keep
+                // their join intent and rejoin on the next reconnect.
+            }
+        }
+
+        // Tries every channel that still has no id. Returns true when some channels failed for a
+        // non-refusal reason and may be retried; false when done, superseded or disposed.
+        private async UniTask<bool> RejoinRoundAsync(long generation, bool last)
+        {
+            var left = new List<ChatChannelId>();
+            bool retry = false;
+            await _membership.WaitAsync(_lifetimeToken);
+            try
+            {
+                List<ChannelState> channels;
+                lock (_gate)
+                {
+                    if (_disposed || generation != _generation) return false;
+                    channels = new List<ChannelState>();
+                    foreach (ChannelState state in _joined.Values)
+                        if (state.Id == null) channels.Add(state);
+                }
+                foreach (ChannelState state in channels)
+                {
+                    lock (_gate) { if (_disposed || generation != _generation) return false; }
+                    try
+                    {
+                        SocialChannel joined = await JoinTransportAsync(state.Channel, _lifetimeToken);
+                        lock (_gate)
+                        {
+                            if (_disposed || generation != _generation) return false;
+                            if (_joined.TryGetValue(state.Channel, out ChannelState current) && ReferenceEquals(current, state))
+                                RecordChannel(state, joined);
+                        }
+                    }
+                    catch (Exception error) when (!(error is OperationCanceledException))
+                    {
+                        SocialErrorCode code = error is SocialException social ? social.Code : SocialErrorCode.Unknown;
+                        lock (_gate)
+                        {
+                            if (_disposed || generation != _generation) return false;
+                            if (IsJoinRefusal(code) || last)
+                            {
+                                if (RemoveChannel(state)) left.Add(state.Channel);
+                            }
+                            else retry = true;
+                        }
+                    }
+                }
+                return retry;
+            }
+            finally
+            {
+                _membership.Release();
+                foreach (ChatChannelId channel in left) SocialMainThread.Raise(ChannelLeft, channel);
+            }
         }
 
         private void OnMessage(SocialChannelMessage incoming)
@@ -302,7 +342,21 @@ namespace Cuvara.Netcode.Social.Nakama
                 IReadOnlyList<ChatMessage> history = await GetHistoryAsync(channel, 1, _lifetimeToken);
                 foreach (ChatMessage message in history) RaiseMessage(message);
             }
-            catch (OperationCanceledException) when (_lifetimeToken.IsCancellationRequested) { }
+            catch (Exception)
+            {
+                // Best effort and forgotten: a failed join or history read (muted, offline, disposed)
+                // is dropped; the message still arrives through the channel once it is joined.
+            }
+        }
+
+        private static UniTask DefaultDelay(TimeSpan delay, CancellationToken cancellationToken)
+        {
+#if UNITY_5_3_OR_NEWER
+            return UniTask.Delay(delay, DelayType.Realtime, PlayerLoopTiming.Update, cancellationToken, cancelImmediately: true);
+#else
+            // UniTask's standalone .NET build omits its Unity player-loop helpers.
+            return System.Threading.Tasks.Task.Delay(delay, cancellationToken).AsUniTask();
+#endif
         }
 
         private bool TryMap(SocialChannelMessage incoming, out ChatMessage message)

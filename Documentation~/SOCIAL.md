@@ -16,7 +16,8 @@ contract wins.
 | `Cuvara.Netcode.Social.Nakama` | `Runtime/SocialNakama/Sdk` | only when `com.heroiclabs.nakama-unity` is installed | The binding of the seam to the Nakama Unity SDK, and `NakamaSocial.Create`. |
 
 The Sdk assembly has the define constraint `CUVARA_NETCODE_NAKAMA`. A `versionDefines`
-entry sets it when the package `com.heroiclabs.nakama-unity` is present. Without the SDK
+entry sets it when the package `com.heroiclabs.nakama-unity` is installed in version
+3.9.0 up to, not including, 4.0.0 (`[3.9.0,4.0.0)`). Without the SDK
 that assembly is excluded and the rest of the package compiles unchanged. The Core
 assembly never references the SDK, so the services can run on any `ISocialSocket` and
 `ISocialApi` (the EditMode tests use fakes).
@@ -64,7 +65,8 @@ assembly never references the SDK, so the services can run on any `ISocialSocket
 
 ## Setup
 
-1. Install `com.heroiclabs.nakama-unity`. Version 3.9.0 is the one tested in the client.
+1. Install `com.heroiclabs.nakama-unity`. Version 3.9.0 is the one tested in the client,
+   and the binding compiles only for 3.9.0 up to below 4.0.0.
    The package lists it under `x-optionalDependencies`. A project without it still
    compiles Netcode.
 2. Authenticate with Nakama as the client does today (device or other auth). The session
@@ -118,12 +120,18 @@ jitter. These defaults are **placeholders for integration, not design values**:
 States: `Disconnected`, `Connecting`, `Connected`, `Reconnecting`, `Closed`
 (`StateChanged`). `Reconnected` is raised after a successful recovery, never after the
 first connect. `ReconnectFailed` is raised once when the attempt budget runs out or the
-server refuses permanently. A session that stays unauthenticated after the refresh, or a
-ban, stops the retries at once. `Closed` is final.
+server refuses permanently. A session that stays unauthenticated after the refresh stops
+the retries at once, and so does any failure the socket reports as a permanent refusal
+(gRPC 7 or 16). A ban that lands while the session token is still valid fails the
+WebSocket handshake. The SDK gives that failure no typed status, so it may surface as
+`NotConnected` and be retried until the attempt budget runs out, instead of stopping at
+once; this is unverified until a running Nakama confirms it (ADR-37 section 9,
+`UsersBanId`). `Closed` is final.
 
 The services listen to the socket and resynchronise on their own after a reconnect: chat
-rejoins its channels (a channel the server now refuses is reported through `ChannelLeft`),
-friends follow their friends again, and matchmaking drops a queued ticket (see
+rejoins its channels (a channel the server now refuses is reported through `ChannelLeft`;
+a rejoin that fails for another reason is retried, see Chat), friends follow their friends
+again, and matchmaking drops a queued ticket (see
 Limitations).
 
 ## Chat
@@ -152,8 +160,9 @@ UTF-8 bytes. A factory throws `ArgumentException` otherwise.
   sender's room and raises the latest message through `MessageReceived`.
 - **Send.** `SendAsync(channel, text)` runs `ChatSendGuard` before anything leaves the
   device. A failed check throws `SocialException` (`RateLimited`, or `InvalidArgument`)
-  and sends nothing. The call returns the message as the server stored it. The server is
-  authoritative: it checks mute and ban, rate limit, shape and length, and masks words
+  and sends nothing. The call returns the message with the text you submitted: the
+  acknowledgement carries no content. The text the server stored (masked if needed) arrives
+  through `MessageReceived`. The server is authoritative: it checks mute and ban, rate limit, shape and length, and masks words
   from its own list with `*`, one per UTF-16 code unit. A text over 200 UTF-16 code units
   is refused, never truncated. The Nakama word list is the authoritative one; the client
   filter is only a preview.
@@ -161,6 +170,16 @@ UTF-8 bytes. A factory throws `ArgumentException` otherwise.
   limit is clamped to 1 through 100. The server applies the join check to the history call.
 - **Events.** `MessageReceived` for each message in a joined channel, `ChannelLeft` when a
   channel is left by `LeaveAsync` or by the server.
+- **Rejoin after a reconnect.** The service rejoins every joined channel with fresh ids. A
+  refusal (`InvalidArgument`, `Refused`, `Muted`, `Banned`, `NotFound`) drops the channel at
+  once and raises `ChannelLeft`. Any other failure (`Unknown`, `Timeout`, `NotConnected`)
+  is retried: `NakamaChatOptions.RejoinAttempts` attempts in total (default 3, placeholder)
+  with a wait that starts at `RejoinRetryDelay` (default 2 s, placeholder) and doubles. When
+  the last attempt fails the channel is dropped and `ChannelLeft` is raised, so a channel
+  never stays pending with no id. While a channel waits, `SendAsync` throws `NotConnected`.
+  A new drop of the socket ends the retry; the next reconnect starts a fresh one. The
+  rejoin and the whisper auto-join run in the background: their errors are never thrown to
+  a caller, and a failed whisper auto-join is dropped.
 - **Errors.** A muted caller gets `SocialErrorCode.Muted`, a banned caller
   `SocialErrorCode.Banned` (ban wins over mute on the server). The server rate limit is
   `RateLimited`.
@@ -226,8 +245,10 @@ string field and `m:<match id>` is a new value of it.
    storage party may queue: one ticket stands for the whole party. The server overwrites
    every client value except the content id. The server refuses a party member who is not
    the leader, a party that already fills the content (it enters the instance directly
-   with its party id), an unknown content id and a banned caller. All of these throw
-   `SocialException` with `Refused` (a ban with `Banned`). The result is a
+   with its party id), an unknown content id and a banned caller. A non-leader and a full
+   party throw `SocialException` with `Refused`, an unknown content id with
+   `InvalidArgument` and a ban with `Banned`. The binding recovers the first three from the
+   server's fixed messages (see Limitations). The result is a
    `MatchmakingTicket`; `State` is `Queued` and `CurrentTicket` is the open ticket.
 2. **Server packs.** The server's matchmaker processor packs tickets per game and content
    so that the summed party sizes fit the content bounds. A party is never split. A match
@@ -285,7 +306,8 @@ content does not parse. The same rule applies to friend, guild and whisper notif
   `MsgKick` with reason `moderator_kick` (kick) or `account_banned` (ban), followed by
   `MsgDisconnect`, and the gameplay connection closes with the game server's reason
   `duplicate_login`. Show the reason from the gateway hop. An account-scope ban or kick
-  also disconnects the Nakama socket, and reconnect then stops on the refusal.
+  also disconnects the Nakama socket. Whether reconnect then stops at once on the refusal
+  or only after the attempt budget (`NotConnected`) is unverified (see Limitations).
 - Players can report others with the `report_player` RPC. The package does not wrap it.
 
 ## Limitations
@@ -299,9 +321,13 @@ content does not parse. The same rule applies to friend, guild and whisper notif
 - **The SDK hides the realtime error code.** Nakama SDK 3.9.0 drops the error envelope
   code of a realtime failure and throws `WebSocketException` with state `InvalidState` and
   the message only. `NakamaSdkErrors` therefore infers banned or muted or not permitted
-  (7), rate limited (8) and unauthenticated (16) from the message text. Any other realtime
-  error (for example code 9, party leader only) reaches the services as `Unknown`. HTTP
-  and RPC failures keep their code.
+  (7), rate limited (8) and unauthenticated (16) from the message text, and the three
+  fixed matchmaker refusals "only the party leader can queue" (9), "party already fills the
+  content" (9) and "unknown content" (3). Any other realtime error reaches the services as
+  `Unknown`. HTTP and RPC failures keep their code.
+- **A ban during a live token may not stop reconnect at once.** The failed WebSocket
+  handshake has no typed HTTP status in the SDK, so it may surface as `NotConnected` and be
+  retried until the attempt budget runs out. Verify on a running Nakama (ADR-37 section 9).
 - **Live Nakama behaviours are not verified by this package.** Section 9 of ADR-37 lists
   server behaviours that a running Nakama must confirm (what `MatchmakerMatched` returns
   for an empty id, bypass of before-hooks by server calls, `UsersBanId` ending live

@@ -20,7 +20,7 @@
     "versionDefines": [
         {
             "name": "com.heroiclabs.nakama-unity",
-            "expression": "3.0.0",
+            "expression": "[3.9.0,4.0.0)",
             "define": "CUVARA_NETCODE_NAKAMA"
         }
     ],

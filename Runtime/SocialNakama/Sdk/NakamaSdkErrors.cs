@@ -155,10 +155,16 @@ namespace Cuvara.Netcode.Social.Nakama
 
         // The plugin's runtime errors carry fixed messages (nakama docs/API.md, Conventions).
         // The SDK drops the envelope code, so the classes the services act on are recovered
-        // from those messages. An unknown message stays UnknownCode.
+        // from those messages. An unknown message stays UnknownCode. A WebSocket handshake refused
+        // with HTTP 401 or 403 (for example a ban during a live token) raises a WebSocketException
+        // that is not InvalidState and carries no typed status, so it maps to NotConnected.
         private static int InferEnvelopeCode(string message)
         {
             if (Has(message, "banned") || Has(message, "muted") || Has(message, "not permitted")) return 7;
+            // Matchmaker ticket refusals (backend/nakama/matchmaking/errors.go): leader only and
+            // party too large are code 9 (Refused); unknown content is code 3 (InvalidArgument).
+            if (Has(message, "only the party leader can queue") || Has(message, "party already fills the content")) return 9;
+            if (Has(message, "unknown content")) return 3;
             if (Has(message, "rate limited") || Has(message, "too fast")) return 8;
             if (Has(message, "unauthenticated")) return 16;
             return SocialTransportException.UnknownCode;

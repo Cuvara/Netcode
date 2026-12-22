@@ -416,6 +416,146 @@ namespace Cuvara.Netcode.Social.Nakama.Tests.Editor
             }
         }
 
+        /// <summary>A non-refusal rejoin failure is retried with a doubling delay and then recovers.</summary>
+        [Test]
+        public void Reconnect_TransientFailure_RetriesWithBackoff_AndRecovers()
+        {
+            var socket = Socket();
+            var waits = new List<TimeSpan>();
+            var options = new NakamaChatOptions { RejoinAttempts = 4, RejoinRetryDelay = TimeSpan.FromSeconds(1) };
+            using (var service = Service(socket, options: options, delay: Record(waits)))
+            {
+                var left = new List<ChatChannelId>();
+                service.ChannelLeft += left.Add;
+                service.JoinAsync(Zone).GetAwaiter().GetResult();
+                int failures = 2;
+                socket.OnJoin = (target, type) => failures-- > 0
+                    ? throw new SocialTransportException(SocialTransportException.NotConnectedCode, "socket busy")
+                    : new SocialChannel("fresh", target, string.Empty);
+                socket.Drop();
+                socket.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+                CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2) }, waits);
+                Assert.AreEqual(4, socket.CountCalls("Join:" + Zone.Target));
+                Assert.IsEmpty(left);
+                service.SendAsync(Zone, "after retries").GetAwaiter().GetResult();
+                Assert.AreEqual("fresh", socket.Writes[0].ChannelId);
+            }
+        }
+
+        /// <summary>A channel that still fails after the last attempt leaves, so none stays pending with a null id.</summary>
+        [TestCase(typeof(SocialTransportException))]
+        [TestCase(typeof(InvalidOperationException))]
+        public void Reconnect_TransientFailure_Exhausted_RaisesLeft(Type failure)
+        {
+            var socket = Socket();
+            var waits = new List<TimeSpan>();
+            var options = new NakamaChatOptions { RejoinAttempts = 3, RejoinRetryDelay = TimeSpan.FromSeconds(1) };
+            using (var service = Service(socket, options: options, delay: Record(waits)))
+            {
+                var left = new List<ChatChannelId>();
+                service.ChannelLeft += left.Add;
+                service.JoinAsync(Zone).GetAwaiter().GetResult();
+                socket.OnJoin = (target, type) => failure == typeof(InvalidOperationException)
+                    ? throw new InvalidOperationException("boom")
+                    : throw new SocialTransportException(4, "timeout");
+                UnobservedFailures(() =>
+                {
+                    socket.Drop();
+                    socket.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+                }, out List<Exception> unobserved);
+
+                Assert.IsEmpty(unobserved);
+                Assert.AreEqual(2, waits.Count);
+                Assert.AreEqual(4, socket.CountCalls("Join:" + Zone.Target));
+                CollectionAssert.AreEqual(new[] { Zone }, left);
+                Assert.IsEmpty(service.JoinedChannels);
+                var error = Assert.Throws<SocialException>(() => service.SendAsync(Zone, "late").GetAwaiter().GetResult());
+                Assert.AreEqual(SocialErrorCode.InvalidArgument, error.Code);
+            }
+        }
+
+        /// <summary>A refusal never retries, even with attempts left.</summary>
+        [Test]
+        public void Reconnect_Refusal_DoesNotRetry()
+        {
+            var socket = Socket();
+            var waits = new List<TimeSpan>();
+            using (var service = Service(socket, delay: Record(waits)))
+            {
+                var left = new List<ChatChannelId>();
+                service.ChannelLeft += left.Add;
+                service.JoinAsync(Zone).GetAwaiter().GetResult();
+                socket.OnJoin = (target, type) => throw new SocialTransportException(7, "chat: not permitted");
+                socket.Drop();
+                socket.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+                Assert.IsEmpty(waits);
+                CollectionAssert.AreEqual(new[] { Zone }, left);
+            }
+        }
+
+        /// <summary>A link that drops during the retry wait ends that retry; the next reconnect rejoins once.</summary>
+        [Test]
+        public void Reconnect_DropDuringRetryWait_StopsRetry_AndNextReconnectRejoins()
+        {
+            var socket = Socket();
+            int waits = 0;
+            Func<TimeSpan, CancellationToken, Cysharp.Threading.Tasks.UniTask> delay = (wait, token) =>
+            {
+                waits++;
+                socket.Drop();
+                return Cysharp.Threading.Tasks.UniTask.CompletedTask;
+            };
+            using (var service = Service(socket, delay: delay))
+            {
+                var left = new List<ChatChannelId>();
+                service.ChannelLeft += left.Add;
+                service.JoinAsync(Zone).GetAwaiter().GetResult();
+                socket.OnJoin = (target, type) => throw new SocialTransportException(SocialTransportException.NotConnectedCode, "busy");
+                socket.Drop();
+                socket.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Assert.AreEqual(1, waits);
+                Assert.AreEqual(2, socket.CountCalls("Join:" + Zone.Target));
+
+                socket.OnJoin = (target, type) => new SocialChannel("again", target, string.Empty);
+                socket.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+                service.SendAsync(Zone, "recovered").GetAwaiter().GetResult();
+                Assert.AreEqual("again", socket.Writes[0].ChannelId);
+                Assert.IsEmpty(left);
+            }
+        }
+
+        /// <summary>A failed whisper join or history read is dropped without an unobserved task exception.</summary>
+        [TestCase("join")]
+        [TestCase("history")]
+        public void WhisperNotification_Failure_DoesNotEscape(string failing)
+        {
+            var socket = Socket();
+            var api = new FakeSocialApi();
+            if (failing == "join") socket.OnJoin = (target, type) => throw new SocialTransportException(7, "chat: muted");
+            else api.OnHistory = (id, limit, forward, cursor) => throw new SocialTransportException(4, "timeout");
+            using (var service = Service(socket, api))
+            {
+                var received = new List<ChatMessage>();
+                service.MessageReceived += received.Add;
+                UnobservedFailures(() => socket.RaiseNotification(FakeSocialSocket.Notification(2001,
+                    "{\"game\":\"cuvara\",\"kind\":\"whisper\",\"from\":\"other\"}")), out List<Exception> unobserved);
+
+                Assert.IsEmpty(unobserved);
+                Assert.IsEmpty(received);
+            }
+        }
+
+        /// <summary>Rejects invalid rejoin options.</summary>
+        [Test]
+        public void Options_RejectNonPositiveRejoinValues()
+        {
+            var options = new NakamaChatOptions();
+            Assert.Throws<ArgumentOutOfRangeException>(() => options.RejoinAttempts = 0);
+            Assert.Throws<ArgumentOutOfRangeException>(() => options.RejoinRetryDelay = TimeSpan.Zero);
+        }
+
         /// <summary>Channel snapshots are detached and a disconnected leave prevents later rejoin.</summary>
         [Test]
         public void Leave_Disconnected_RemovesRejoinIntent_AndRaisesOnce()
@@ -529,8 +669,28 @@ namespace Cuvara.Netcode.Social.Nakama.Tests.Editor
         private static FakeSocialSocket Socket() => new FakeSocialSocket { IsConnected = true };
 
         private static NakamaChatService Service(FakeSocialSocket socket, FakeSocialApi api = null,
-            ChatSendGuard guard = null, NakamaChatOptions options = null) =>
-            new NakamaChatService(socket, api ?? new FakeSocialApi(), new SocialSessionInfo("cuvara", "local-user"), guard, options);
+            ChatSendGuard guard = null, NakamaChatOptions options = null,
+            Func<TimeSpan, CancellationToken, Cysharp.Threading.Tasks.UniTask> delay = null) =>
+            new NakamaChatService(socket, api ?? new FakeSocialApi(), new SocialSessionInfo("cuvara", "local-user"), guard, options,
+                delay ?? ((wait, token) => Cysharp.Threading.Tasks.UniTask.CompletedTask));
+
+        private static Func<TimeSpan, CancellationToken, Cysharp.Threading.Tasks.UniTask> Record(List<TimeSpan> waits) =>
+            (wait, token) =>
+            {
+                waits.Add(wait);
+                return Cysharp.Threading.Tasks.UniTask.CompletedTask;
+            };
+
+        // Forgotten tasks publish their exceptions here; a clean service publishes none.
+        private static void UnobservedFailures(Action action, out List<Exception> unobserved)
+        {
+            var seen = new List<Exception>();
+            Action<Exception> handler = seen.Add;
+            Cysharp.Threading.Tasks.UniTaskScheduler.UnobservedTaskException += handler;
+            try { action(); }
+            finally { Cysharp.Threading.Tasks.UniTaskScheduler.UnobservedTaskException -= handler; }
+            unobserved = seen;
+        }
 
         private static string Id(ChatChannelId channel) => "ch-" + channel.Target;
 
