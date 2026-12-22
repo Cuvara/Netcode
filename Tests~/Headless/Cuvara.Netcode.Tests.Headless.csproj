@@ -35,6 +35,11 @@
        gains a `using UnityEngine`, this project stops compiling, which is the
        earliest and cheapest place for that to be noticed. -->
   <ItemGroup>
+    <!-- Connection profiles are intentionally Unity-free and tested headlessly. -->
+    <Compile Include="../../Runtime/Client/ConnectionProfileData.cs" />
+    <Compile Include="../../Runtime/Client/IServerKeySource.cs" />
+    <Compile Include="../../Runtime/Transport/TlsOptions.cs" />
+    <Compile Include="../../Tests/Editor/ConnectionProfileTests.cs" />
     <Compile Include="../../Runtime/Diagnostics/INetLog.cs" />
     <Compile Include="../../Runtime/Diagnostics/SubscriberInvoker.cs" />
     <Compile Include="../../Tests/Editor/SubscriberInvokerTests.cs" />

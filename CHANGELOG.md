@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.55.0] - 2026-12-23
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
+
+### Added
+
+- **Start your game guide** (`Documentation~/QUICKSTART.md`): empty Unity 6000.6 project to the Quickstart sample on a hosted stack via the Cuvara Hosting window, with per-step times, troubleshooting and a timed-run checklist.
+- **Quickstart sample** (`Samples~/Quickstart`): Nakama device auth and the `gateway_token` RPC over plain HTTP, the gateway hop, a KCP/UDP join, WASD movement and every player rendered as a primitive, with an on-screen status line. All endpoints come from a `ConnectionProfile` asset (`Profiles/LocalStack.asset`); without one it falls back to loopback defaults with a visible warning. It references only Cuvara Netcode, UniTask and Shared.GameLogic. README has a 5-minute two-client local run.
+- **`ConnectionProfile`** (`Assets > Create > Cuvara > Netcode > Connection Profile`), a `ScriptableObject` over the plain `[Serializable]` `ConnectionProfileData`: gateway host/port/TLS/pinned public certificate PEM/TLS target host, `requireSealedSession`, `requireServerIdentity`, Nakama scheme/host/port, a Nakama server key *reference* (a name), display-only tenant and stack ids, and a schema version (`CurrentSchemaVersion` = 1).
+- **`NetworkSettings.ApplyProfile` and `NetworkSettings.FromProfile`** map a profile onto the gateway settings. They reject an unsupported schema version and never set `TransportKey` or timings.
+- **`IServerKeySource`** with `EnvironmentServerKeySource`, `CommandLineServerKeySource`, `CompositeServerKeySource` and the opt-in `ResourcesServerKeySource`, so the Nakama server key is resolved at runtime and never stored in the asset.
+- A guard test fails if a profile field is named like a secret (`token|secret|password|key`, except the `nakamaServerKeyRef` reference).
+- Docs: `NETCODE.md` section "Connection profile".
+
 ## [0.54.0] - 2026-12-22
 
 - **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` and `EngineContract` empty sends the same bytes as 0.53.0. A gateway that predates these fields ignores them and checks nothing. The typed command API (ADR-36) is a layer over the existing `CommandRequest` and `ServerPush` messages.

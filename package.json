@@ -1,6 +1,6 @@
 {
   "name": "com.cuvara.netcode",
-  "version": "0.54.0",
+  "version": "0.55.0",
   "displayName": "Cuvara Netcode",
   "description": "Client wire transport, codec, two-hop handshake (gateway → game server), snapshot resolution and world state management for the RPG MMO.",
   "unity": "6000.6",
@@ -39,6 +39,11 @@
       "displayName": "World View",
       "description": "Renders replicated entities as primitive GameObjects so the world can be looked at rather than read from logs. Run one in a player build and one in the Editor to see two clients move around each other. No interpolation and no prediction, on purpose.",
       "path": "Samples~/WorldView"
+    },
+    {
+      "displayName": "Quickstart",
+      "description": "Smallest end-to-end client: Nakama device auth, the gateway hop and a KCP/UDP game-server join, with every endpoint taken from a ConnectionProfile asset. Move with WASD and see every player as a primitive, with an on-screen status line. Needs a running backend; uses only Cuvara Netcode, UniTask and Shared.GameLogic.",
+      "path": "Samples~/Quickstart"
     },
     {
       "displayName": "E2E Certification",
