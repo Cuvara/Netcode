@@ -27,15 +27,61 @@ Client-side networking module for the RPG MMO. Handles wire transport, codec, tw
 
 **Requirements:** Unity 6000.6 or later (CI: 6000.6.7f1), UniTask 2.5.11, and VContainer 1.18.0 for the optional DI/Bootstrap assemblies. The DOTS Sample needs Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
 
-### Embedded (recommended for development)
+### OpenUPM
 
-Already embedded in `Packages/com.cuvara.netcode/`.
+Add the OpenUPM scoped registry and the package to your project's `Packages/manifest.json`:
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": [
+        "com.cuvara",
+        "com.cysharp",
+        "org.nuget",
+        "jp.hadashikick.vcontainer"
+      ]
+    }
+  ],
+  "dependencies": {
+    "com.cuvara.netcode": "0.53.0"
+  }
+}
+```
+
+The scopes cover the package itself (`com.cuvara`), its dependencies UniTask (`com.cysharp`) and
+`System.Runtime.CompilerServices.Unsafe` (`org.nuget`), and VContainer
+(`jp.hadashikick.vcontainer`), which only the optional DI/Bootstrap assemblies need.
+
+**This route works only once the OpenUPM listing is approved.** Until then Unity cannot find
+`com.cuvara.netcode` on the registry; use the Git URL below. The submission steps are in
+`Documentation~/OPENUPM.md`.
+
+`com.rpgmmo.shared-gamelogic` is **not** on OpenUPM. Add it as a git URL in every case (the value
+is in `package.json` under `x-manualDependencies`; see [Dependencies](#dependencies)):
+
+```json
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0"
+```
 
 ### Git URL
 
 ```json
-"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.1.0"
+"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.53.0"
 ```
+
+Or **Window › Package Manager › + › Add package from git URL**:
+`https://github.com/Cuvara/Netcode.git#v0.53.0`.
+
+The dependencies of this package (UniTask, `System.Runtime.CompilerServices.Unsafe`) still come
+from the OpenUPM scoped registry, so keep the `scopedRegistries` block from above in your
+manifest. Add `com.rpgmmo.shared-gamelogic` as shown above.
+
+### Embedded (recommended for development)
+
+Already embedded in `Packages/com.cuvara.netcode/`.
 
 ## Dependencies
 
@@ -108,6 +154,8 @@ All four are imported from the Package Manager and all four need a running backe
 ## Documentation
 
 See `Documentation~/NETCODE.md` for architecture details, wire protocol spec, and handshake sequence.
+
+See `Documentation~/SUPPORT-POLICY.md` for the support window, feature support classes, tested configurations, the compatibility rows from the cross-package matrix, and how to report an issue.
 
 ## Branching and releases
 

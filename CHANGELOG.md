@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `LICENSE` (MIT, Copyright (c) 2026 Cuvara).
+- `Third Party Notices.md` for the vendored `Google.Protobuf` and `BouncyCastle` assemblies in `Runtime/Plugins/`.
+- `Documentation~/OPENUPM.md`: the OpenUPM package definition and the submission steps (human gate `openupm-submission`).
+
+### Changed
+
+- README installation: new OpenUPM route (scoped registry block, version 0.53.0, valid once the listing is approved); the git URL now pins `#v0.53.0` and replaces the stale `#v0.1.0`.
+
+### Documentation
+
+- Added `Documentation~/SUPPORT-POLICY.md`: feature support classes, tested CI configurations, the compatibility rows copied from rpg-mmo-server `backend/docs/PACKAGE-COMPATIBILITY.md` (linked as the source), the support window (latest minor; previous minor gets fixes until the next ships) and how to report an issue. README links it.
+
 ## [0.53.0] - 2026-12-09
 
 - **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` empty sends the same bytes as 0.52.0 and works with the same servers. A server that predates `sgl_id` ignores the field, and the id is then not checked.
