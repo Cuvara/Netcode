@@ -33,14 +33,16 @@ namespace Cuvara.Netcode.Client
         public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
         /// <summary>
-        /// The Shared.GameLogic content id this build was compiled against, sent to the game
-        /// server in the join request (<c>JoinTokenRequest.SglId</c>). Set it to
-        /// Shared.GameLogic's <c>SglIdentity.Id</c>.
+        /// The Shared.GameLogic content id this build was compiled against, sent to the gateway
+        /// in the map request (<c>EnterWorldRequest.SglId</c>) and to the game server in the join
+        /// request (<c>JoinTokenRequest.SglId</c>). Set it to Shared.GameLogic's
+        /// <c>SglIdentity.Id</c>.
         /// </summary>
         /// <remarks>
         /// <para>
         /// <b>Empty (the default) means "not advertised"</b> and keeps the legacy behaviour: the
-        /// request carries no <c>sgl_id</c> at all. A game server running with
+        /// requests carry no <c>sgl_id</c> at all. A gateway running with
+        /// <c>--require-sgl-id</c> or a game server running with
         /// <c>GAMESERVER_REQUIRE_SGL_ID=1</c> refuses such a client with
         /// <c>sgl_version_mismatch</c>.
         /// </para>
@@ -51,12 +53,44 @@ namespace Cuvara.Netcode.Client
         /// </para>
         /// <para>
         /// A refusal surfaces as a <see cref="NetworkException"/> whose
-        /// <see cref="NetworkException.IsSglVersionMismatch"/> is true and which carries both ids
-        /// (<see cref="NetworkException.ClientSglId"/>, <see cref="NetworkException.ServerSglId"/>).
-        /// It is never retried: the client needs a different build.
+        /// <see cref="NetworkException.Refusal"/> is <see cref="NetworkRefusal.SglVersionMismatch"/>
+        /// and which carries both ids (<see cref="NetworkException.ClientSglId"/>,
+        /// <see cref="NetworkException.ServerSglId"/>). It is never retried: the client needs a
+        /// different build.
         /// </para>
         /// </remarks>
         public string SglId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The engine contract this build implements, in <c>MAJOR.MINOR</c> format, sent to the
+        /// gateway in the map request (<c>EnterWorldRequest.EngineContract</c>). Set it to
+        /// Shared.GameLogic's <c>SglIdentity.EngineContract</c>.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>Empty (the default) means "not advertised"</b> and keeps the legacy behaviour: the
+        /// request carries no <c>engine_contract</c> at all. Such a client is admitted unless the
+        /// gateway runs with <c>--require-sgl-id</c>.
+        /// </para>
+        /// <para>
+        /// When both sides advertise a contract, the gateway requires an equal MAJOR and a
+        /// server MINOR greater than or equal to this MINOR; otherwise it refuses with
+        /// <c>engine_contract_mismatch</c>. The package does not parse or compare the value.
+        /// </para>
+        /// <para>
+        /// The package does not read <c>SglIdentity</c> itself, for the same reason as
+        /// <see cref="SglId"/>: the contract that matters is the one the application was built
+        /// with, not the one the package was tested with.
+        /// </para>
+        /// <para>
+        /// A refusal surfaces as a <see cref="NetworkException"/> whose
+        /// <see cref="NetworkException.Refusal"/> is
+        /// <see cref="NetworkRefusal.EngineContractMismatch"/> and which carries both contracts
+        /// (<see cref="NetworkException.ClientEngineContract"/>,
+        /// <see cref="NetworkException.ServerEngineContract"/>). It is never retried.
+        /// </para>
+        /// </remarks>
+        public string EngineContract { get; set; } = string.Empty;
 
         /// <summary>
         /// Whether to run the sealed-session handshake on the gameplay hop after the join

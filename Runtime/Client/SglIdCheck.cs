@@ -25,13 +25,15 @@ namespace Cuvara.Netcode.Client
     }
 
     /// <summary>
-    /// The Shared.GameLogic id half of the join handshake: the refusal the client surfaces and
+    /// The Shared.GameLogic id half of the join handshake: the refusals the client surfaces and
     /// the reading of the server's echo on success. Pure and Unity-free, so the headless suite
-    /// compiles it; <see cref="GameSessionClient"/> is the only caller.
+    /// compiles it; <see cref="GameSessionClient"/> (game server hop) and
+    /// <see cref="GatewayClient"/> (gateway hop) are the only callers.
     /// </summary>
     /// <remarks>
-    /// The package never reads <c>SglIdentity</c> itself. The client id is whatever the
-    /// application configured in <see cref="NetworkSettings.SglId"/>.
+    /// The package never reads <c>SglIdentity</c> itself. The client id and engine contract are
+    /// whatever the application configured in <see cref="NetworkSettings.SglId"/> and
+    /// <see cref="NetworkSettings.EngineContract"/>.
     /// </remarks>
     internal static class SglIdCheck
     {
@@ -54,6 +56,45 @@ namespace Cuvara.Netcode.Client
                 KickReasons.SglVersionMismatch,
                 clientSglId,
                 serverSglId);
+        }
+
+        /// <summary>
+        /// Whether a gateway <c>enter_world</c> error is a build-compatibility refusal
+        /// (<see cref="KickReasons.SglVersionMismatch"/> or
+        /// <see cref="KickReasons.EngineContractMismatch"/>) that <see cref="GatewayRefusal"/>
+        /// names.
+        /// </summary>
+        public static bool IsGatewayRefusal(string serverError)
+        {
+            return serverError == KickReasons.SglVersionMismatch
+                || serverError == KickReasons.EngineContractMismatch;
+        }
+
+        /// <summary>
+        /// The failure for a gateway build-compatibility refusal on <c>enter_world</c>,
+        /// carrying the SGL id and the engine contract this client sent and the values the
+        /// gateway echoed for the selected game server. Both refusals carry all four values, so
+        /// the application can name both builds whichever check failed.
+        /// </summary>
+        public static NetworkException GatewayRefusal(
+            string serverError,
+            string clientSglId,
+            string serverSglId,
+            string clientEngineContract,
+            string serverEngineContract)
+        {
+            string detail = serverError == KickReasons.EngineContractMismatch
+                ? "this client implements engine contract " + Describe(clientEngineContract) +
+                  ", the server serves " + Describe(serverEngineContract)
+                : "this client was built against Shared.GameLogic " + Describe(clientSglId) +
+                  ", the server runs " + Describe(serverSglId);
+            return new NetworkException(
+                "gateway refused the map assignment (" + serverError + "): " + detail + "; update the client",
+                serverError,
+                clientSglId,
+                serverSglId,
+                clientEngineContract,
+                serverEngineContract);
         }
 
         /// <summary>Compares the id this client sent with the id an admitting server echoed.</summary>

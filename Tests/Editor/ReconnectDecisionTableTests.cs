@@ -29,6 +29,7 @@ namespace Cuvara.Netcode.Tests.Editor
             KickReasons.ServerShutdown,
             KickReasons.ProtocolVersionMismatch,
             KickReasons.SglVersionMismatch,
+            KickReasons.EngineContractMismatch,
             SealedRefusalReason.NoSealedSession,
             SealedRefusalReason.EncodingCannotSeal,
             "some_future_reason",
@@ -88,6 +89,7 @@ namespace Cuvara.Netcode.Tests.Editor
             Assert.That(ReconnectPolicy.IsPermanentServerError("invalid token"), Is.True);
             Assert.That(ReconnectPolicy.IsPermanentServerError(KickReasons.ProtocolVersionMismatch), Is.True);
             Assert.That(ReconnectPolicy.IsPermanentServerError(KickReasons.SglVersionMismatch), Is.True);
+            Assert.That(ReconnectPolicy.IsPermanentServerError(KickReasons.EngineContractMismatch), Is.True);
             Assert.That(ReconnectPolicy.IsPermanentServerError("server full"), Is.False);
             Assert.That(ReconnectPolicy.IsPermanentServerError(null), Is.False);
         }
@@ -121,6 +123,9 @@ namespace Cuvara.Netcode.Tests.Editor
                 .SetName("InitialConnectRetry_VersionMismatchIsPermanent");
             yield return new TestCaseData(new NetworkException("sgl mismatch", KickReasons.SglVersionMismatch, "a", "b"), false)
                 .SetName("InitialConnectRetry_SglVersionMismatchIsPermanent");
+            yield return new TestCaseData(
+                    new NetworkException("contract mismatch", KickReasons.EngineContractMismatch, "a", "b", "1.2", "1.1"), false)
+                .SetName("InitialConnectRetry_EngineContractMismatchIsPermanent");
             yield return new TestCaseData(new OperationCanceledException(), true)
                 .SetName("InitialConnectRetry_UnclassifiedTimeoutIsTransient");
         }

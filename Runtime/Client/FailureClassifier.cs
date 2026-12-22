@@ -32,6 +32,13 @@ namespace Cuvara.Netcode.Client
         /// </summary>
         SglVersionMismatch,
 
+        /// <summary>
+        /// The selected game server does not serve this client's engine contract
+        /// (<see cref="KickReasons.EngineContractMismatch"/>): handled exactly like
+        /// <see cref="SglVersionMismatch"/>.
+        /// </summary>
+        EngineContractMismatch,
+
         /// <summary>The join reply named a gameplay transport other than KCP.</summary>
         UnsupportedGameplayTransport,
 
@@ -111,6 +118,8 @@ namespace Cuvara.Netcode.Client
                     return FailureKind.ProtocolVersionMismatch;
                 case KickReasons.SglVersionMismatch:
                     return FailureKind.SglVersionMismatch;
+                case KickReasons.EngineContractMismatch:
+                    return FailureKind.EngineContractMismatch;
                 case TransportKinds.UnsupportedGameplayTransport:
                     return FailureKind.UnsupportedGameplayTransport;
                 case "session expired":
@@ -161,6 +170,7 @@ namespace Cuvara.Netcode.Client
                 case FailureKind.MapUnavailable:
                 case FailureKind.ProtocolVersionMismatch:
                 case FailureKind.SglVersionMismatch:
+                case FailureKind.EngineContractMismatch:
                 case FailureKind.UnsupportedGameplayTransport:
                     return true;
                 default:
@@ -186,6 +196,7 @@ namespace Cuvara.Netcode.Client
                 case FailureKind.RateLimited:
                 case FailureKind.ProtocolVersionMismatch:
                 case FailureKind.SglVersionMismatch:
+                case FailureKind.EngineContractMismatch:
                 case FailureKind.UnsupportedGameplayTransport:
                     return false;
                 default:

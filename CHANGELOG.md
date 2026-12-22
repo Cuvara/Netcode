@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.54.0] - 2026-12-22
+## [0.55.0] - 2026-12-23
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
 
@@ -15,6 +15,35 @@
 - **`IServerKeySource`** with `EnvironmentServerKeySource`, `CommandLineServerKeySource`, `CompositeServerKeySource` and the opt-in `ResourcesServerKeySource`, so the Nakama server key is resolved at runtime and never stored in the asset.
 - A guard test fails if a profile field is named like a secret (`token|secret|password|key`, except the `nakamaServerKeyRef` reference).
 - Docs: `NETCODE.md` section "Connection profile".
+
+## [0.54.0] - 2026-12-22
+
+- **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` and `EngineContract` empty sends the same bytes as 0.53.0. A gateway that predates these fields ignores them and checks nothing. The typed command API (ADR-36) is a layer over the existing `CommandRequest` and `ServerPush` messages.
+
+### Added
+
+- **SGL fields in the gateway handshake.** `EnterWorldRequest.sgl_id` (4) and `engine_contract` (5), `EnterWorldResponse.server_sgl_id` (7) and `server_engine_contract` (8), in the generated `Wire.cs` and in both codecs (`ProtobufWireCodec`, `JsonWireCodec`). The JSON codec omits empty values.
+- **`NetworkSettings.EngineContract`** (`MAJOR.MINOR`, default empty = not advertised). Set it from Shared.GameLogic's generated `SglIdentity.EngineContract`. Regenerate `SglIdentity.cs` after a Shared.GameLogic bump. The package does not reference `SglIdentity`.
+- **`GatewayClient` sends `NetworkSettings.SglId` and `EngineContract`** in `enter_world`.
+- **Named failures for the gateway refusals.** `KickReasons.EngineContractMismatch` (`"engine_contract_mismatch"`), `enum NetworkRefusal { None, SglVersionMismatch, EngineContractMismatch }`, and on `NetworkException`: `Refusal`, `IsEngineContractMismatch`, `ClientEngineContract`, `ServerEngineContract`. `FailureKind.EngineContractMismatch` is permanent: neither the join loop nor the reconnect policy retries it.
+- `LICENSE` (MIT, Copyright (c) 2026 Cuvara).
+- `Third Party Notices.md` for the vendored `Google.Protobuf` and `BouncyCastle` assemblies in `Runtime/Plugins/`.
+- `Documentation~/OPENUPM.md`: the OpenUPM package definition and the submission steps (human gate `openupm-submission`).
+- **Typed customer command and push API (ADR-36)** in `Cuvara.Netcode.Commands`. `ICustomPayloadCodec<T>` encodes and decodes a customer payload; `CustomCommand<TReq, TRes>` is a descriptor built once (opcode plus request and response codecs); `SendCommandAsync<TReq, TRes>` extends `GameSessionClient` and `NetworkClient` and completes with a `CommandOutcome<TRes>` (decoded value, or an error code, never an exception for a server or channel failure). Server codes (`unknown_opcode`, `invalid_payload`, `rate_limited`, `unavailable`) and `CommandChannelErrors` names pass through unchanged; a response the codec refuses becomes `client_decode_failed` (`CustomCommandErrors.DecodeFailed`).
+- **`CustomPushRouter` and `AttachPushes`.** Typed push subscription by opcode with one decode per push. A second subscription on one opcode must use the same codec instance.
+- **Client-side ADR-36 range check** (`CustomCommandRange`): request opcodes 1000-1999 and push opcodes 2000-2999. The limits are proposed placeholders.
+- `Documentation~/CUSTOM-COMMANDS.md` documents the API with a full sample custom command.
+
+### Changed
+
+- The gateway now refuses an SGL id mismatch with `sgl_version_mismatch` at `enter_world`, before the game server hop, and carries `ServerSglId`. Rule: same MAJOR and server MINOR >= client MINOR for the engine contract. An empty value on either side is admitted unless the gateway runs with `--require-sgl-id`.
+- `Runtime/Protocol/Generated/Wire.cs` is regenerated from the server's `wire.proto` (byte for byte).
+- `Documentation~/NETCODE.md` and `Documentation~/WIRE-PROTOCOL.md` describe the gateway check, the new fields and a `switch (ex.Refusal)` example.
+- README installation: new OpenUPM route (scoped registry block, version 0.53.0, valid once the listing is approved); the git URL now pins `#v0.53.0` and replaces the stale `#v0.1.0`.
+
+### Documentation
+
+- Added `Documentation~/SUPPORT-POLICY.md`: feature support classes, tested CI configurations, the compatibility rows copied from rpg-mmo-server `backend/docs/PACKAGE-COMPATIBILITY.md` (linked as the source), the support window (latest minor; previous minor gets fixes until the next ships) and how to report an issue. README links it.
 
 ## [0.53.0] - 2026-12-09
 
