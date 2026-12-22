@@ -187,6 +187,10 @@ namespace Cuvara.Netcode.Codec
                         // Empty is elided by proto3, so a default-character entry is the SAME
                         // bytes a pre-slot client produced (ADR-31).
                         CharacterId = m.CharacterId ?? string.Empty,
+                        // Fields 4 and 5. proto3 elides an empty string, so a client that
+                        // advertises neither costs no bytes and an old gateway never sees them.
+                        SglId = m.SglId ?? string.Empty,
+                        EngineContract = m.EngineContract ?? string.Empty,
                     }.ToByteArray();
 
                 case Msg.SealedClientHello m:
@@ -294,6 +298,8 @@ namespace Cuvara.Netcode.Codec
                             Transport = m.Transport,
                             Error = m.Error,
                             ServerPublicKey = m.ServerPublicKey.ToByteArray(),
+                            ServerSglId = m.ServerSglId,
+                            ServerEngineContract = m.ServerEngineContract,
                         };
                     }
 

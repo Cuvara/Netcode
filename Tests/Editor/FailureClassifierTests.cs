@@ -20,6 +20,7 @@ namespace Cuvara.Netcode.Tests.Editor
         [TestCase("map is not available", "MapUnavailable")]
         [TestCase(KickReasons.ProtocolVersionMismatch, "ProtocolVersionMismatch")]
         [TestCase(KickReasons.SglVersionMismatch, "SglVersionMismatch")]
+        [TestCase(KickReasons.EngineContractMismatch, "EngineContractMismatch")]
         [TestCase(TransportKinds.UnsupportedGameplayTransport, "UnsupportedGameplayTransport")]
         [TestCase("session expired", "SessionExpired")]
         [TestCase("rate limited", "RateLimited")]
@@ -75,6 +76,17 @@ namespace Cuvara.Netcode.Tests.Editor
         {
             var kind = FailureClassifier.Classify(new NetworkException("x", KickReasons.SglVersionMismatch, "a", "b"));
             Assert.That(kind, Is.EqualTo(FailureKind.SglVersionMismatch));
+            Assert.That(FailureClassifier.IsPermanentForReconnect(kind), Is.True);
+            Assert.That(FailureClassifier.IsRetryableByJoinLoop(kind), Is.False);
+            Assert.That(FailureClassifier.ReconnectDecisionFor(kind), Is.EqualTo(ReconnectDecision.Never));
+        }
+
+        [Test]
+        public void EngineContractMismatch_IsTerminalEverywhere_LikeAnSglVersionMismatch()
+        {
+            var kind = FailureClassifier.Classify(new NetworkException(
+                "x", KickReasons.EngineContractMismatch, "a", "b", "1.2", "1.1"));
+            Assert.That(kind, Is.EqualTo(FailureKind.EngineContractMismatch));
             Assert.That(FailureClassifier.IsPermanentForReconnect(kind), Is.True);
             Assert.That(FailureClassifier.IsRetryableByJoinLoop(kind), Is.False);
             Assert.That(FailureClassifier.ReconnectDecisionFor(kind), Is.EqualTo(ReconnectDecision.Never));

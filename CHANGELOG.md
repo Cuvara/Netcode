@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.54.0] - 2026-12-22
+
+- **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` and `EngineContract` empty sends the same bytes as 0.53.0. A gateway that predates these fields ignores them and checks nothing.
+
+### Added
+
+- **SGL fields in the gateway handshake.** `EnterWorldRequest.sgl_id` (4) and `engine_contract` (5), `EnterWorldResponse.server_sgl_id` (7) and `server_engine_contract` (8), in the generated `Wire.cs` and in both codecs (`ProtobufWireCodec`, `JsonWireCodec`). The JSON codec omits empty values.
+- **`NetworkSettings.EngineContract`** (`MAJOR.MINOR`, default empty = not advertised). Set it from Shared.GameLogic's generated `SglIdentity.EngineContract`. Regenerate `SglIdentity.cs` after a Shared.GameLogic bump. The package does not reference `SglIdentity`.
+- **`GatewayClient` sends `NetworkSettings.SglId` and `EngineContract`** in `enter_world`.
+- **Named failures for the gateway refusals.** `KickReasons.EngineContractMismatch` (`"engine_contract_mismatch"`), `enum NetworkRefusal { None, SglVersionMismatch, EngineContractMismatch }`, and on `NetworkException`: `Refusal`, `IsEngineContractMismatch`, `ClientEngineContract`, `ServerEngineContract`. `FailureKind.EngineContractMismatch` is permanent: neither the join loop nor the reconnect policy retries it.
+
+### Changed
+
+- The gateway now refuses an SGL id mismatch with `sgl_version_mismatch` at `enter_world`, before the game server hop, and carries `ServerSglId`. Rule: same MAJOR and server MINOR >= client MINOR for the engine contract. An empty value on either side is admitted unless the gateway runs with `--require-sgl-id`.
+- `Runtime/Protocol/Generated/Wire.cs` is regenerated from the server's `wire.proto` (byte for byte).
+- `Documentation~/NETCODE.md` and `Documentation~/WIRE-PROTOCOL.md` describe the gateway check, the new fields and a `switch (ex.Refusal)` example.
+
 ## [0.53.0] - 2026-12-09
 
 - **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` empty sends the same bytes as 0.52.0 and works with the same servers. A server that predates `sgl_id` ignores the field, and the id is then not checked.
