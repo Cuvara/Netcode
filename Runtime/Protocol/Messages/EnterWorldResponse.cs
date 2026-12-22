@@ -41,5 +41,28 @@ namespace Cuvara.Netcode.Protocol.Messages
         /// <c>ServerIdentityResult.Verified</c>.
         /// </remarks>
         public byte[] ServerPublicKey { get; set; } = Array.Empty<byte>();
+
+        /// <summary>
+        /// The selected game server's own Shared.GameLogic content id (<c>SglIdentity.Id</c>,
+        /// format <c>sgl1-sha256:&lt;64 hex&gt;</c>).
+        /// </summary>
+        /// <remarks>
+        /// Echoed on success AND on every refusal, so a client refused with
+        /// <see cref="Cuvara.Netcode.Protocol.KickReasons.SglVersionMismatch"/> can name the
+        /// build it failed against. <b>Empty means the server did not advertise it</b>, so the
+        /// id the client sent was NOT checked.
+        /// </remarks>
+        public string ServerSglId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The selected game server's engine contract, in <c>MAJOR.MINOR</c> format.
+        /// </summary>
+        /// <remarks>
+        /// Echoed on success AND on every refusal, so a client refused with
+        /// <see cref="Cuvara.Netcode.Protocol.KickReasons.EngineContractMismatch"/> can name
+        /// the contract it failed against. <b>Empty means the server did not advertise a
+        /// contract</b>, so the contract was NOT checked.
+        /// </remarks>
+        public string ServerEngineContract { get; set; } = string.Empty;
     }
 }
