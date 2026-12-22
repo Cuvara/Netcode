@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`ConnectionProfile`** (`Assets > Create > Cuvara > Netcode > Connection Profile`), a `ScriptableObject` over the plain `[Serializable]` `ConnectionProfileData`: gateway host/port/TLS/pinned public certificate PEM/TLS target host, `requireSealedSession`, `requireServerIdentity`, Nakama scheme/host/port, a Nakama server key *reference* (a name), display-only tenant and stack ids, and a schema version (`CurrentSchemaVersion` = 1).
+- **`NetworkSettings.ApplyProfile` and `NetworkSettings.FromProfile`** map a profile onto the gateway settings. They reject an unsupported schema version and never set `TransportKey` or timings.
+- **`IServerKeySource`** with `EnvironmentServerKeySource`, `CommandLineServerKeySource`, `CompositeServerKeySource` and the opt-in `ResourcesServerKeySource`, so the Nakama server key is resolved at runtime and never stored in the asset.
+- A guard test fails if a profile field is named like a secret (`token|secret|password|key`, except the `nakamaServerKeyRef` reference).
+- Docs: `NETCODE.md` section "Connection profile".
+
 ## [0.53.0] - 2026-12-09
 
 - **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` empty sends the same bytes as 0.52.0 and works with the same servers. A server that predates `sgl_id` ignores the field, and the id is then not checked.
