@@ -119,6 +119,10 @@ namespace Cuvara.Netcode.Codec
                     // Same omitempty rule as party_id: an empty character id (the account's
                     // default character) produces the bytes a pre-slot client produced.
                     if (!string.IsNullOrEmpty(m.CharacterId)) b.String("character_id", m.CharacterId);
+                    // `sgl_id,omitempty` and `engine_contract,omitempty` on the backend: a client
+                    // that advertises neither produces the bytes a client predating both did.
+                    if (!string.IsNullOrEmpty(m.SglId)) b.String("sgl_id", m.SglId);
+                    if (!string.IsNullOrEmpty(m.EngineContract)) b.String("engine_contract", m.EngineContract);
                     b.EndObject();
                     return b.ToString();
 
@@ -236,7 +240,10 @@ namespace Cuvara.Netcode.Codec
                         // Base64 on this path, because Go marshals []byte that way. A JSON
                         // gateway in front of a signing server is a real combination: the
                         // encoding rule is per-hop, and only the GAMEPLAY hop refuses JSON.
-                        ServerPublicKey = payload.GetBytes("server_public_key")
+                        ServerPublicKey = payload.GetBytes("server_public_key"),
+                        // Absent = a gateway or server that does not advertise them (empty).
+                        ServerSglId = payload.GetString("server_sgl_id"),
+                        ServerEngineContract = payload.GetString("server_engine_contract")
                     };
 
                 case MsgType.JoinTokenResp:
