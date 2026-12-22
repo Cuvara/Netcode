@@ -41,6 +41,11 @@
       "path": "Samples~/WorldView"
     },
     {
+      "displayName": "Quickstart",
+      "description": "Smallest end-to-end client: Nakama device auth, the gateway hop and a KCP/UDP game-server join, with every endpoint taken from a ConnectionProfile asset. Move with WASD and see every player as a primitive, with an on-screen status line. Needs a running backend; uses only Cuvara Netcode, UniTask and Shared.GameLogic.",
+      "path": "Samples~/Quickstart"
+    },
+    {
       "displayName": "E2E Certification",
       "description": "Client-driven certification rig: Nakama device auth and the gateway_token RPC, both handshake hops, the input/snapshot loop, resync, and a reconnect inside the server's 30 s entity hold. Needs a running backend and no signing secret.",
       "path": "Samples~/E2ECertification"
