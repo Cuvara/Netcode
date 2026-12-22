@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). The typed API is a layer over the existing `CommandRequest` and `ServerPush` messages.
+
+### Added
+
+- **Typed customer command and push API (ADR-36)** in `Cuvara.Netcode.Commands`. `ICustomPayloadCodec<T>` encodes and decodes a customer payload; `CustomCommand<TReq, TRes>` is a descriptor built once (opcode plus request and response codecs); `SendCommandAsync<TReq, TRes>` extends `GameSessionClient` and `NetworkClient` and completes with a `CommandOutcome<TRes>` (decoded value, or an error code, never an exception for a server or channel failure). Server codes (`unknown_opcode`, `invalid_payload`, `rate_limited`, `unavailable`) and `CommandChannelErrors` names pass through unchanged; a response the codec refuses becomes `client_decode_failed` (`CustomCommandErrors.DecodeFailed`).
+- **`CustomPushRouter` and `AttachPushes`.** Typed push subscription by opcode with one decode per push. A second subscription on one opcode must use the same codec instance.
+- **Client-side ADR-36 range check** (`CustomCommandRange`): request opcodes 1000-1999 and push opcodes 2000-2999. The limits are proposed placeholders.
+- `Documentation~/CUSTOM-COMMANDS.md` documents the API with a full sample custom command.
+
 ## [0.53.0] - 2026-12-09
 
 - **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` empty sends the same bytes as 0.52.0 and works with the same servers. A server that predates `sgl_id` ignores the field, and the id is then not checked.
