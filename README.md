@@ -2,6 +2,8 @@
 
 Client-side networking module for the RPG MMO. Handles wire transport, codec, two-hop handshake (gateway → game server), snapshot resolution and world state management.
 
+**Getting started:** follow [Start your game](Documentation~/QUICKSTART.md) — an empty Unity project to a game running on a hosted stack in under 1 hour.
+
 
 ## Features
 
@@ -107,7 +109,8 @@ All four are imported from the Package Manager and all four need a running backe
 
 ## Documentation
 
-See `Documentation~/NETCODE.md` for architecture details, wire protocol spec, and handshake sequence.
+- `Documentation~/QUICKSTART.md` — "Start your game": empty project to a hosted stack in under 1 hour.
+- `Documentation~/NETCODE.md` — architecture details, wire protocol spec, and handshake sequence.
 
 ## Branching and releases
 
