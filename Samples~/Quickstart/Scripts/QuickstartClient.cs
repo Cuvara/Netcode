@@ -149,9 +149,14 @@ namespace Samples.Quickstart
                 _userId = auth.UserId;
 
                 _phase = "Connecting";
+                var settings = NetworkSettings.FromProfile(_data);
+                // TLS options come from the profile (gatewayUseTls, pinned certificate, target
+                // host), so a TLS gateway works; the KCP transport key is not a profile field.
                 _client = new NetworkClient(
-                    NetworkSettings.FromProfile(_data),
-                    new DefaultTransportFactory(Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")),
+                    settings,
+                    new DefaultTransportFactory(
+                        Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY"),
+                        settings.BuildGatewayTlsOptions()),
                     new ProtobufWireCodec(),
                     new UnityNetLog());
 
