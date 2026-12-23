@@ -74,7 +74,7 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
    2. Shared.GameLogic (the manual dependency of `com.cuvara.netcode`):
 
       ```text
-      https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0
+      https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0
       ```
 
    3. `com.cuvara.hosting` v0.1.0:
@@ -87,7 +87,7 @@ You can add the same packages as lines in `Packages/manifest.json` instead:
 
 ```json
 "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.55.0",
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0",
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0",
 "com.cuvara.hosting": "https://github.com/Cuvara/com.cuvara.hosting.git#v0.1.0"
 ```
 

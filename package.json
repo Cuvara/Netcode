@@ -28,7 +28,7 @@
     "com.heroiclabs.nakama-unity": "3.9.0 (compiled for 3.9.0 up to below 4.0.0) — enables Cuvara.Netcode.Social.Nakama (the Nakama socket binding of the social services); absent, that assembly is excluded and the rest of the package, including Cuvara.Netcode.Social and Cuvara.Netcode.Social.Nakama.Core, is unaffected"
   },
   "x-manualDependencies": {
-    "com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0"
+    "com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
   },
   "samples": [
     {
