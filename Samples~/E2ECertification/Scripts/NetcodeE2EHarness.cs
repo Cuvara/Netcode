@@ -140,6 +140,19 @@ namespace Samples.NetcodeE2E
                 GatewayTlsTargetHost = gatewayTlsTargetHost ?? string.Empty,
             };
 
+        /// <summary>
+        /// Builds the transport factory with the gateway TLS options the settings describe.
+        /// Without them the factory refuses <c>TransportKind.TcpTls</c> by design. An unset or
+        /// empty <c>CUVARA_TRANSPORT_KEY</c> maps to null (plaintext KCP datagrams, the dev
+        /// default), the same as the factory's own default.
+        /// </summary>
+        private static DefaultTransportFactory NewTransportFactory(NetworkSettings settings)
+        {
+            var key = System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY");
+            return new DefaultTransportFactory(
+                string.IsNullOrWhiteSpace(key) ? null : key, settings.BuildGatewayTlsOptions());
+        }
+
         /// <summary>A fresh codec per connection — the encoding is latched per socket.</summary>
         private IWireCodec NewCodec() =>
             encoding == WireEncoding.Protobuf
@@ -226,7 +239,7 @@ namespace Samples.NetcodeE2E
 
             var netSettings = NewSettings();
             _client = new NetworkClient(
-                netSettings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog());
+                netSettings, NewTransportFactory(netSettings), NewCodec(), new UnityNetLog());
             _client.SnapshotReceived += OnSnapshot;
             _client.SessionClosed += info => Debug.Log($"[E2E] session closed: {info}");
             _client.GatewayClosed += info => Debug.Log($"[E2E] gateway closed: {info}");
@@ -270,7 +283,7 @@ namespace Samples.NetcodeE2E
 
             _client.Dispose();
             _client = new NetworkClient(
-                netSettings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog());
+                netSettings, NewTransportFactory(netSettings), NewCodec(), new UnityNetLog());
             _client.SnapshotReceived += OnReconnectSnapshot;
 
             // A fresh gateway token, exactly as a real client would on resume.
@@ -322,7 +335,7 @@ namespace Samples.NetcodeE2E
         {
             var settings = NewSettings();
             using (var probe = new GatewayClient(
-                settings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog()))
+                settings, NewTransportFactory(settings), NewCodec(), new UnityNetLog()))
             {
                 await probe.AuthenticateAsync(jwt, ct);
                 Debug.Log($"[E2E] B4 auth_resp ok, user_id='{probe.UserId}'");
@@ -348,7 +361,7 @@ namespace Samples.NetcodeE2E
         {
             var settings = NewSettings();
             using (var probe = new GatewayClient(
-                settings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog()))
+                settings, NewTransportFactory(settings), NewCodec(), new UnityNetLog()))
             {
                 try
                 {

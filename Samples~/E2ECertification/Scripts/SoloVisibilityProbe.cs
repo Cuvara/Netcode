@@ -108,6 +108,19 @@ namespace Samples.NetcodeE2E
                 GatewayTlsTargetHost = gatewayTlsTargetHost ?? string.Empty,
             };
 
+        /// <summary>
+        /// Builds the transport factory with the gateway TLS options the settings describe.
+        /// Without them the factory refuses <c>TransportKind.TcpTls</c> by design. An unset or
+        /// empty <c>CUVARA_TRANSPORT_KEY</c> maps to null (plaintext KCP datagrams, the dev
+        /// default), the same as the factory's own default.
+        /// </summary>
+        private static DefaultTransportFactory NewTransportFactory(NetworkSettings settings)
+        {
+            var key = System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY");
+            return new DefaultTransportFactory(
+                string.IsNullOrWhiteSpace(key) ? null : key, settings.BuildGatewayTlsOptions());
+        }
+
         private CancellationTokenSource _cts;
         private string _role;
         private string _reportPath;
@@ -150,9 +163,10 @@ namespace Samples.NetcodeE2E
                 var jwt = await auth.GetGatewayTokenAsync(device, ct);
                 Line($"USER_ID={auth.UserId}");
 
+                var settings = NewSettings();
                 _client = new NetworkClient(
-                    NewSettings(),
-                    new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), new ProtobufWireCodec(), new UnityNetLog());
+                    settings,
+                    NewTransportFactory(settings), new ProtobufWireCodec(), new UnityNetLog());
 
                 await _client.ConnectAsync(jwt, mapId, ct);
                 Line($"IN_WORLD as {_client.UserId} on map '{mapId}' via Protobuf");

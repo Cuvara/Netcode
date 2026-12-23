@@ -150,6 +150,19 @@ namespace Samples.NetcodeE2E
                 GatewayTlsTargetHost = gatewayTlsTargetHost ?? string.Empty,
             };
 
+        /// <summary>
+        /// Builds the transport factory with the gateway TLS options the settings describe.
+        /// Without them the factory refuses <c>TransportKind.TcpTls</c> by design. An unset or
+        /// empty <c>CUVARA_TRANSPORT_KEY</c> maps to null (plaintext KCP datagrams, the dev
+        /// default), the same as the factory's own default.
+        /// </summary>
+        private static DefaultTransportFactory NewTransportFactory(NetworkSettings settings)
+        {
+            var key = System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY");
+            return new DefaultTransportFactory(
+                string.IsNullOrWhiteSpace(key) ? null : key, settings.BuildGatewayTlsOptions());
+        }
+
         private IWireCodec NewCodec() =>
             encoding == WireEncoding.Protobuf
                 ? (IWireCodec)new ProtobufWireCodec()
@@ -277,9 +290,10 @@ namespace Samples.NetcodeE2E
 
         private NetworkClient NewClient(string label)
         {
+            var settings = NewSettings();
             var c = new NetworkClient(
-                NewSettings(),
-                new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog());
+                settings,
+                NewTransportFactory(settings), NewCodec(), new UnityNetLog());
 
             if (label == "A")
             {

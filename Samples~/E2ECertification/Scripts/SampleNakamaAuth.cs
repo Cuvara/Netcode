@@ -135,28 +135,71 @@ namespace Samples.NetcodeE2E
         private async UniTask<string> PostAsync(
             string path, string authorization, string body, CancellationToken ct)
         {
-            using (var request = new UnityWebRequest(_baseUrl + path, UnityWebRequest.kHttpVerbPOST))
+            // At most two attempts, and only when a PINNED https handshake fails: a TLS
+            // failure carries no HTTP status and a fresh request is cheap. Every other failure
+            // (HTTP status, plain http, a cancelled token) is reported at once.
+            for (var attempt = 1; ; attempt++)
             {
-                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
-                request.downloadHandler = new DownloadHandlerBuffer();
-                request.SetRequestHeader("Content-Type", "application/json");
-                request.SetRequestHeader("Authorization", authorization);
-
-                if (_pinnedCertificate != null)
+                using (var request = new UnityWebRequest(_baseUrl + path, UnityWebRequest.kHttpVerbPOST))
                 {
-                    request.certificateHandler = new SamplePinnedCertificateHandler(_pinnedCertificate);
+                    request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
+                    request.downloadHandler = new DownloadHandlerBuffer();
+                    request.SetRequestHeader("Content-Type", "application/json");
+                    request.SetRequestHeader("Authorization", authorization);
+
+                    // One handler per request: the request disposes it with itself, so a
+                    // handler is never reused after disposal.
+                    SamplePinnedCertificateHandler handler = null;
+                    if (_pinnedCertificate != null)
+                    {
+                        handler = new SamplePinnedCertificateHandler(_pinnedCertificate);
+                        request.certificateHandler = handler;
+                    }
+
+                    if (await SendAsync(request, ct))
+                    {
+                        return request.downloadHandler.text ?? string.Empty;
+                    }
+
+                    var detail =
+                        $"POST {path} failed: {request.result} {request.responseCode} {request.error}";
+
+                    if (handler != null && request.result == UnityWebRequest.Result.ConnectionError)
+                    {
+                        // No secrets: the pin verdict is lengths/offset only, the error is
+                        // Unity's own text.
+                        Debug.LogWarning(
+                            $"[SampleNakamaAuth] TLS attempt {attempt}/2 for {path} failed: " +
+                            $"unityError='{request.error}', pinCheck='{handler.Outcome}'");
+
+                        if (attempt == 1)
+                        {
+                            Debug.LogWarning(
+                                "[SampleNakamaAuth] retrying the TLS handshake once (cause of the " +
+                                "intermittent failure is unproven)");
+                            continue;
+                        }
+                    }
+
+                    throw new InvalidOperationException(detail);
                 }
-
-                await request.SendWebRequest().WithCancellation(ct);
-
-                if (request.result != UnityWebRequest.Result.Success)
-                {
-                    throw new InvalidOperationException(
-                        $"POST {path} failed: {request.result} {request.responseCode} {request.error}");
-                }
-
-                return request.downloadHandler.text ?? string.Empty;
             }
+        }
+
+        /// <summary>Sends the request; true on success. On failure the caller reads request.result / request.error.</summary>
+        private static async UniTask<bool> SendAsync(UnityWebRequest request, CancellationToken ct)
+        {
+            try
+            {
+                await request.SendWebRequest().WithCancellation(ct);
+            }
+            catch (UnityWebRequestException)
+            {
+                // WithCancellation surfaces a failed request as an exception; the caller
+                // reads request.result / request.error instead, so one code path serves both.
+            }
+
+            return request.result == UnityWebRequest.Result.Success;
         }
 
         private static string Escape(string value) =>
