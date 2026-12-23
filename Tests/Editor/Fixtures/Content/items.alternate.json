@@ -1,0 +1,6 @@
+{
+  "items": [
+    { "id": "bronze_dagger", "name": "Bronze Dagger", "slot": "weapon", "rarity": "common", "stackMax": 1, "attack": 2, "defense": 0, "levelRequirement": 1 },
+    { "id": "major_potion", "name": "Major Potion", "slot": "none", "rarity": "uncommon", "stackMax": 10, "attack": 0, "defense": 0, "levelRequirement": 10 }
+  ]
+}
