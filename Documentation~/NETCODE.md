@@ -566,8 +566,9 @@ un-happens, which is worse than one that starts a round trip late.
 
 `WireProtocolVersion.Current` is **3** (ADR-28..31), in step with `WireProtocol.ProtocolVersion`
 (C# server) and `messages.WireProtocolVersion` (Go). **Requires `com.rpgmmo.shared-gamelogic`
-`sgl-v0.7.0`** — `CharacterMotor`, `ProjectileLogic`, `MapGeometry`, `Vec3`, the
-`EntitySnapshotData` v3 constructor and `StatValueData`/`StatusEffectData` do not exist in 0.6.0.
+`sgl-v0.7.0` or newer** (CI tests `sgl-v0.12.0`) — `CharacterMotor`, `ProjectileLogic`,
+`MapGeometry`, `Vec3`, the `EntitySnapshotData` v3 constructor and `StatValueData`/`StatusEffectData`
+do not exist in 0.6.0.
 
 ### Version rule
 
@@ -657,7 +658,7 @@ pairing instead of letting prediction drift. Wire details: `WIRE-PROTOCOL.md` �
 - **`NetworkSettings.SglId`** (string, default empty). Set it to Shared.GameLogic's `SglIdentity.Id`
   (`sgl-v0.9.0` and later) in the application, for example
   `new NetworkSettings { SglId = SglIdentity.Id }`. The package does not read `SglIdentity` itself:
-  it is tested against `sgl-v0.7.0`, and the id that matters is the one the application was built
+  it is tested against `sgl-v0.12.0`, and the id that matters is the one the application was built
   with. **Empty means "not advertised"**: the join request is the legacy request, byte for byte. A
   game server running with `GAMESERVER_REQUIRE_SGL_ID=1` refuses such a client.
 - **Refusal.** On `sgl_version_mismatch` the connect fails with a `NetworkException` whose
