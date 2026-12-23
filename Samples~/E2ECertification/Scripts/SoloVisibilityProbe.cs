@@ -41,6 +41,14 @@ namespace Samples.NetcodeE2E
     /// </remarks>
     public sealed class SoloVisibilityProbe : MonoBehaviour
     {
+        [Header("Nakama")]
+        [SerializeField] private string nakamaScheme = "http";
+        [SerializeField] private string nakamaHost = "127.0.0.1";
+        [SerializeField] private int nakamaPort = 7350;
+        [Tooltip("Nakama socket server key. Never logged.")]
+        [SerializeField] private string nakamaServerKey = "defaultkey";
+
+        [Header("Gateway")]
         [SerializeField] private string gatewayHost = "127.0.0.1";
         [SerializeField] private int gatewayPort = 8000;
         [SerializeField] private string mapId = "map_01";
@@ -62,8 +70,44 @@ namespace Samples.NetcodeE2E
                  "On here with the server off times out naming the cause; off here with the " +
                  "server on has the join accepted and the connection then closed.")]
         [SerializeField] private bool requireSealedSession;
+        [Tooltip("Dial the gateway over TLS (NetworkSettings.GatewayUseTls). MUST match the " +
+                 "gateway's TLS setting.")]
+        [SerializeField] private bool gatewayUseTls;
+        [Tooltip("Path of a PEM file with the one certificate to trust, read once at start. " +
+                 "Pins the gateway hop (TlsOptions.FromPem) and Nakama https. Empty means " +
+                 "platform validation.")]
+        [SerializeField] private string gatewayTlsCertificatePemPath = "";
+        [Tooltip("Name to validate the gateway certificate against and send as SNI " +
+                 "(NetworkSettings.GatewayTlsTargetHost). Empty means the gateway host.")]
+        [SerializeField] private string gatewayTlsTargetHost = "";
 
         private NetworkClient _client;
+
+        private byte[] _pinnedCertificate;
+
+        /// <summary>Reads the optional PEM pin once. Throws if the file or PEM is bad.</summary>
+        private void LoadPinnedCertificate()
+        {
+            _pinnedCertificate = string.IsNullOrEmpty(gatewayTlsCertificatePemPath)
+                ? null
+                : TlsOptions.FromPem(File.ReadAllText(gatewayTlsCertificatePemPath));
+        }
+
+        private SampleNakamaAuth NewAuth() =>
+            new SampleNakamaAuth(
+                nakamaScheme, nakamaHost, nakamaPort, nakamaServerKey, _pinnedCertificate);
+
+        private NetworkSettings NewSettings() =>
+            new NetworkSettings
+            {
+                GatewayHost = gatewayHost,
+                GatewayPort = gatewayPort,
+                RequireSealedSession = requireSealedSession,
+                GatewayUseTls = gatewayUseTls,
+                GatewayTlsPinnedCertificate = _pinnedCertificate,
+                GatewayTlsTargetHost = gatewayTlsTargetHost ?? string.Empty,
+            };
+
         private CancellationTokenSource _cts;
         private string _role;
         private string _reportPath;
@@ -101,12 +145,13 @@ namespace Samples.NetcodeE2E
 
                 // Package-local auth over plain HTTP: no Nakama SDK, nothing outside
                 // this package, so the sample compiles for an external consumer.
-                var auth = new SampleNakamaAuth();
+                LoadPinnedCertificate();
+                var auth = NewAuth();
                 var jwt = await auth.GetGatewayTokenAsync(device, ct);
                 Line($"USER_ID={auth.UserId}");
 
                 _client = new NetworkClient(
-                    new NetworkSettings { GatewayHost = gatewayHost, GatewayPort = gatewayPort, RequireSealedSession = requireSealedSession },
+                    NewSettings(),
                     new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), new ProtobufWireCodec(), new UnityNetLog());
 
                 await _client.ConnectAsync(jwt, mapId, ct);

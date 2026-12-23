@@ -38,12 +38,23 @@ namespace Samples.NetcodeE2E
     {
         private readonly string _baseUrl;
         private readonly string _basicAuth;
+        private readonly byte[] _pinnedCertificate;
 
+        /// <param name="pinnedCertificate">
+        /// DER bytes (<c>TlsOptions.FromPem</c>) of the one certificate Nakama may present.
+        /// Used only when <paramref name="scheme"/> is <c>https</c>; null keeps the
+        /// platform's own validation.
+        /// </param>
         public SampleNakamaAuth(
             string scheme = "http", string host = "127.0.0.1", int port = 7350,
-            string serverKey = "defaultkey")
+            string serverKey = "defaultkey", byte[] pinnedCertificate = null)
         {
             _baseUrl = $"{scheme}://{host}:{port}";
+            _pinnedCertificate =
+                string.Equals(scheme, "https", StringComparison.OrdinalIgnoreCase) &&
+                pinnedCertificate != null && pinnedCertificate.Length > 0
+                    ? pinnedCertificate
+                    : null;
 
             // Nakama's server key goes in HTTP Basic as "<key>:" — key as the username,
             // EMPTY password, so the trailing colon is load-bearing.
@@ -130,6 +141,11 @@ namespace Samples.NetcodeE2E
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.SetRequestHeader("Content-Type", "application/json");
                 request.SetRequestHeader("Authorization", authorization);
+
+                if (_pinnedCertificate != null)
+                {
+                    request.certificateHandler = new SamplePinnedCertificateHandler(_pinnedCertificate);
+                }
 
                 await request.SendWebRequest().WithCancellation(ct);
 
