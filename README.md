@@ -29,9 +29,53 @@ Client-side networking module for the RPG MMO. Handles wire transport, codec, tw
 
 **Requirements:** Unity 6000.6 or later (CI: 6000.6.7f1), UniTask 2.5.11, and VContainer 1.18.0 for the optional DI/Bootstrap assemblies. The DOTS Sample needs Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
 
+### Git URL
+
+Add the package, the UniTask/`System.Runtime.CompilerServices.Unsafe`/VContainer scoped registry
+and `com.rpgmmo.shared-gamelogic` to your project's `Packages/manifest.json`:
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": [
+        "com.cysharp",
+        "org.nuget",
+        "jp.hadashikick.vcontainer"
+      ]
+    }
+  ],
+  "dependencies": {
+    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.53.0"
+  }
+}
+```
+
+Or **Window › Package Manager › + › Add package from git URL**:
+`https://github.com/Cuvara/Netcode.git#v0.53.0`.
+
+The dependencies of this package still come from the OpenUPM scoped registry, so keep the
+`scopedRegistries` block in your manifest. The scopes cover UniTask (`com.cysharp`) and
+`System.Runtime.CompilerServices.Unsafe` (`org.nuget`), and VContainer
+(`jp.hadashikick.vcontainer`), which only the optional DI/Bootstrap assemblies need.
+
+`com.rpgmmo.shared-gamelogic` is **not** on OpenUPM. Add it as a git URL in every case (the value
+is in `package.json` under `x-manualDependencies`; see [Dependencies](#dependencies)):
+
+```json
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
+```
+
 ### OpenUPM
 
-Add the OpenUPM scoped registry and the package to your project's `Packages/manifest.json`:
+**Not yet listed.** The OpenUPM listing is pending approval, so Unity cannot find
+`com.cuvara.netcode` on the registry today; use the Git URL route above. The submission steps are
+in [Documentation~/OPENUPM.md](Documentation~/OPENUPM.md).
+
+Once the listing is approved, add the `com.cuvara` scope to the same OpenUPM scoped registry and
+the package version to your manifest:
 
 ```json
 {
@@ -53,33 +97,7 @@ Add the OpenUPM scoped registry and the package to your project's `Packages/mani
 }
 ```
 
-The scopes cover the package itself (`com.cuvara`), its dependencies UniTask (`com.cysharp`) and
-`System.Runtime.CompilerServices.Unsafe` (`org.nuget`), and VContainer
-(`jp.hadashikick.vcontainer`), which only the optional DI/Bootstrap assemblies need.
-
-**This route works only once the OpenUPM listing is approved.** Until then Unity cannot find
-`com.cuvara.netcode` on the registry; use the Git URL below. The submission steps are in
-`Documentation~/OPENUPM.md`.
-
-`com.rpgmmo.shared-gamelogic` is **not** on OpenUPM. Add it as a git URL in every case (the value
-is in `package.json` under `x-manualDependencies`; see [Dependencies](#dependencies)):
-
-```json
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0"
-```
-
-### Git URL
-
-```json
-"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.53.0"
-```
-
-Or **Window › Package Manager › + › Add package from git URL**:
-`https://github.com/Cuvara/Netcode.git#v0.53.0`.
-
-The dependencies of this package (UniTask, `System.Runtime.CompilerServices.Unsafe`) still come
-from the OpenUPM scoped registry, so keep the `scopedRegistries` block from above in your
-manifest. Add `com.rpgmmo.shared-gamelogic` as shown above.
+Add `com.rpgmmo.shared-gamelogic` as a git URL as shown above.
 
 ### Embedded (recommended for development)
 
@@ -128,11 +146,12 @@ with `CS0246: The type or namespace name 'VContainer' could not be found`.
 **Must be added manually to your project's `Packages/manifest.json`:**
 
 - **Shared.GameLogic** (`com.rpgmmo.shared-gamelogic`) — deterministic game logic shared
-  with the server. **0.46.0 needs `sgl-v0.7.0`** (character motor, projectiles, map
-  geometry, the snapshot v3 types); it does not compile against `sgl-v0.6.0`.
+  with the server. **This version is tested against `sgl-v0.12.0`** (the pin in `package.json`).
+  Since 0.46.0 it needs the character motor, projectiles, map geometry and snapshot v3 types,
+  so it does not compile against `sgl-v0.6.0`.
 
 ```json
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0"
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
 ```
 
 This one cannot be declared by the package. A UPM package's `dependencies` accepts
