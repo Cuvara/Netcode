@@ -74,7 +74,7 @@ Notes:
 ## Known limits
 
 - **Shared.GameLogic is not on OpenUPM.** `com.rpgmmo.shared-gamelogic` is a git subpath
-  (`https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0`)
+  (`https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0`)
   and a UPM package cannot declare it as a dependency. Every project, whether it installs from
   OpenUPM or from a git URL, must add it to its own manifest. `package.json` records the value
   under `x-manualDependencies`.

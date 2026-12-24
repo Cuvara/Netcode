@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`Documentation~/QUICKSTART.md` timed run:** an agent ran steps 1 to 7 on Unity 6000.6.7f1 (2026-12-25) against a scratch test stack and recorded the result and per-step times in the "Timed run" section. The Editor and a Windows player both reached `Players: 2`. Step 8 is not run, and the human timed-run gate stays open.
+- **`Documentation~/QUICKSTART.md` fixes from that run:**
+  - The release status note no longer says the tags are pending: `v0.57.0`, Hosting `v0.1.0` and `sgl-v0.12.0` resolve. It says the agent run used `v0.55.0` and `sgl-v0.7.0`.
+  - Step 3 now says that `CS0246` compile errors after the first `com.cuvara.netcode` install are expected until Shared.GameLogic is installed.
+  - Step 5 now says that **Force Text** is the default for a new project, and how to fill the TLS pin fields by hand (`gatewayTlsPinnedCertificatePem` with the public certificate, `gatewayTlsTargetHost` with a host that the certificate lists).
+  - Step 6 has a new item about the Nakama scheme: Unity 6000.6 blocks plain `http://` until **Allow downloads over HTTP** is set, and a self-signed `https://` Nakama certificate fails with `SSL CA certificate error` because the sample pins only the gateway certificate.
+  - Step 7 shows the player command-line key form (`--CUVARA_NAKAMA_SERVER_KEY=<your-server-key>`).
+  - Troubleshooting has two new rows, for `Insecure connection not allowed` and `SSL CA certificate error`.
+
+## [0.57.0] - 2026-12-24
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). The tested Shared.GameLogic pin moves to `sgl-v0.12.0`.
+
+### Changed
+
+- CI and `package.json` `x-manualDependencies` pin Shared.GameLogic `sgl-v0.12.0` (was `sgl-v0.7.0`); golden vector replay re-verified at the new tag.
+- README: the Git URL is the first install route; the OpenUPM route is marked not yet listed (see `Documentation~/OPENUPM.md`); the shared-gamelogic pin examples name `sgl-v0.12.0`.
+- Docs: README and `Documentation~/QUICKSTART.md` install references (Git URL, manifest snippets, release-status note) move to `#v0.57.0` (OpenUPM snippet `0.57.0`); minimum-version statements stay.
+
+### Fixed
+
+- E2ECertification samples pass the gateway TLS options to the transport factory, accept a remote Nakama/gateway endpoint and server key, and can pin Nakama https to a PEM certificate. Cloud run record: `Documentation~/evidence/2026-12-23-sample-runs.md` (NetcodeE2EHarness, SoloVisibilityProbe, TwoClientVisibilityHarness PASS; PartyDungeonProbe 4/4 PASS).
+
+### Tests
+
+- EditMode tests for `ContentClient`, `ContentJsonReader` and `ContentReadyEvent` against a loopback HTTP fake (`ContentClientTests`, 44 cases).
+
 ## [0.56.0] - 2026-12-23
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
