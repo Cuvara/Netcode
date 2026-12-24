@@ -10,6 +10,7 @@
 
 - CI and `package.json` `x-manualDependencies` pin Shared.GameLogic `sgl-v0.12.0` (was `sgl-v0.7.0`); golden vector replay re-verified at the new tag.
 - README: the Git URL is the first install route; the OpenUPM route is marked not yet listed (see `Documentation~/OPENUPM.md`); the shared-gamelogic pin examples name `sgl-v0.12.0`.
+- Docs: README and `Documentation~/QUICKSTART.md` install references (Git URL, manifest snippets, release-status note) move to `#v0.57.0` (OpenUPM snippet `0.57.0`); minimum-version statements stay.
 
 ### Fixed
 
