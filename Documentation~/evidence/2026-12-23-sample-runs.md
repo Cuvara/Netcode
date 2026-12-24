@@ -5,6 +5,18 @@ Every value below was read from a headless Unity run; nothing is typed from memo
 Host names, IP addresses, key paths and key values are redacted: `<gateway>`, `<nakama>`
 and `<vm>` stand for the cloud test stack, and no secret was written to a file, a log or this record.
 
+## Summary
+
+| Harness / probe | First run (2026-12-23, commit `79ae691`) | Rerun (slot 3, 2026-12-24, commit `0ea917c`) |
+|---|---|---|
+| PartyDungeonProbe (4 cases) | 4/4 PASS | not rerun (the first result stands; the sample did not change) |
+| NetcodeE2EHarness (`runSeconds` 70) | FAIL (Nakama SSL error before any check) | **PASS**, every expected check met (1053 snapshots, KCP, sealed, Protobuf) |
+| SoloVisibilityProbe (`runSeconds` 75) | FAIL (`TcpTls` without `TlsOptions`) | **PASS** (`DONE`, own entity visible, no `FATAL`); `PEER_VISIBLE` fires with no peer, see finding R1 |
+| TwoClientVisibilityHarness | FAIL (Nakama SSL error before any check) | **PASS** (`ASeesB`, `BSeesA`, position advanced, removal observed) |
+
+The first run found the gateway TLS wiring defect (fixed in `0ea917c`); the rerun shows the fix works against the cloud stack.
+The first attempt's sections below are kept as history.
+
 ## Setup
 
 | Item | Value |
@@ -164,7 +176,107 @@ Per expected check, E2ECertification: every row of the expected-values table abo
 - Proven: the stack's Nakama https endpoint, device auth and `gateway_token` RPC answered from a Unity client at least once (`SoloVisibilityProbe`); the gateway and Nakama ports were reachable; the temporary SSH rule mechanism worked and was cleaned up.
 - Not proven: any gateway hop, KCP hop, sealed session, snapshot, keyframe, delta, resync, heartbeat, reconnect, visibility or removal result. Those stay NOT_RUN until finding 1 is fixed and the run repeated in a new slot.
 
-### Rerun
+## Rerun (slot 3, 2026-12-24)
 
-After the sample fix is committed, copy `Samples~/E2ECertification` into the scratch project and run the scratch wrapper `run-unity.ps1 -Scenes e2e,solo,two -Cloud` with `NC_RUN_SECONDS_SOLO=30`.
-It takes the machine-wide lock, creates and revokes the temporary SSH rule, reads the key into the process environment, and leaves no secret on disk.
+Rerun after commit `0ea917c` (`fix(samples): pass gateway TLS to the transport in the E2E harnesses`), which adds `NewTransportFactory` with
+`BuildGatewayTlsOptions()` and the `[SampleNakamaAuth]` TLS diagnostics with one retry. Same stack, same client flags as the first run
+(`nakamaScheme=https`, `nakamaPort=7350`, `gatewayPort=8000`, `mapId=map_01`, `requireSealedSession=true`, `gatewayUseTls=true`,
+`gatewayTlsCertificatePemPath` = the stack's public certificate). `<gateway>` and `<nakama>` were the same VM, `<vm>`. No deploy hold; the live stack was not touched.
+
+| Item | Value |
+|---|---|
+| Netcode commit | `0ea917c` (package `com.cuvara.netcode` 0.56.0) |
+| Shared.GameLogic pin | `sgl-v0.12.0` |
+| Unity | 6000.6.7f1, batchmode, `-nographics`, one Editor session for all three scenes |
+| Samples | `Samples~/E2ECertification` recopied from `0ea917c` into the kept scratch project and diffed identical to the worktree (empty diff). |
+| Compile | The batchmode compile of the scratch project, which includes both sample assemblies: `error CS` count in the Editor log = **0** (no error CS). |
+| `runSeconds` | NetcodeE2EHarness 70 (default); SoloVisibilityProbe 75 (the sample default, not shortened); TwoClientVisibilityHarness has no run length (it ended on its own). |
+
+### Times (UTC, 2026-12-24)
+
+| Event | Time |
+|---|---|
+| Unity lock taken (machine-wide) | 15:34:06Z (waited from 15:32:05Z for another lane's lock; free RAM 5.5 GB at take) |
+| Temporary SSH rule created (`tcp 22`, this machine's /32, description `temp-s14-samples-<UTC stamp>`) | 15:34:13Z |
+| First VM contact (SSH key read, exit 0) | 15:34:18Z |
+| Temporary SSH rule revoked (by rule id) | 15:34:25Z; rules with the temp description remaining = **0** |
+| Unity started | 15:34:25Z |
+| Last VM contact (Unity exit; last scene finished 15:38:02Z) | 15:38:13Z |
+| Unity lock released | 15:38:13Z |
+| Final check after the run | 0 security-group rules with a `temp-s14` description |
+
+The key was read into a process environment variable only (Nakama key length 24; `TRANSPORT_KEY` empty on this stack, so the optional transport key stayed unset). Nothing was written to a file or printed.
+The slot was 30 min from first VM contact; the run used 4 min 8 s. No harness was skipped, so there is no NOT_RUN item.
+
+### NetcodeE2EHarness (`runSeconds` 70): PASS
+
+Driver `how=finished`, `FatalError` empty, `Finished=true`.
+
+| Check | Expected | Result | Verdict |
+|---|---|---|---|
+| Same-user re-auth | `true` | `SameUserOnReAuth=true` (both device auths returned user `ad2e928b...`) | PASS |
+| Raw Nakama session token at the gateway | `REJECTED` | `REJECTED - NetworkException: gateway rejected authentication: invalid token` | PASS |
+| Gateway JWT source | `nakama rpc gateway_token (raw HTTP)` | same | PASS |
+| Join token present | `true` | `true` (length 281) | PASS |
+| Transport used | `Kcp` | `Kcp`, map assigned to `<vm>:9000` over KCP/UDP | PASS |
+| Encoding | `Protobuf` | `Protobuf` | PASS |
+| Sealed session | join accepted and snapshots flowing | `[Net] sealed session established and the server's identity VERIFIED: its Ed25519 signature checked out ...` (5 times in the session: 2 for this harness, 1 solo, 2 two-client) | PASS |
+| Snapshots | > 0 (several hundred) | `Snapshots=1053` | PASS |
+| Keyframes / Deltas | `Keyframes` >= 1, `Deltas` > 0 | `Keyframes=35`, `Deltas=1018` | PASS |
+| Resync | `ResyncRequested=true`, keyframes after > before | `true`; `KeyframesBeforeResync=15`, `KeyframesAfterResync=35` | PASS |
+| Run length / heartbeat | `RanSeconds` >= 69, `SurvivedHeartbeatWindow=true` | `RanSeconds=70.07`, `SurvivedHeartbeatWindow=true`, `LastRttMs=140` | PASS |
+| Clean disconnect | `true` | `CleanDisconnect=true` | PASS |
+| Reconnect inside the 30 s hold | `ReconnectJoined=true`, same user, gap < 30, snapshots > 0 | `ReconnectJoined=true`, `ReconnectUserId` = `AuthedUserId` (`ad2e928b...`), `ReconnectGapSeconds=3.00`, `ReconnectSnapshots=62` | PASS |
+| Fatal error / finished | empty / `true` | empty / `true` | PASS |
+
+Other fields: `LastAckTick=1035`, `LastTick=165661`, `WorldCount=76` (the player plus server enemies), `ReconnectWorldCount=40`, `AuthedUserId` = `NakamaUserId1` = `NakamaUserId2`, `ServerAddrDialed=<vm>:9000`.
+The gateway hop ran `auth_resp ok` then `enter_world_resp` with `transport='Kcp'`; the join used the pinned gateway TLS (`gatewayTls=True pinned=True`).
+
+Log excerpt (redacted):
+
+```
+[E2E] A3 - Nakama at https://<vm>:7350, gatewayTls=True pinned=True, deviceId='unity-e2e-device-0001'
+[E2E] A3.2 re-auth same deviceId - user_id=ad2e928b... SAME_USER=True
+[E2E] A2 RESULT raw-session-token -> REJECTED - NetworkException: gateway rejected authentication: invalid token
+[E2E] B5 enter_world_resp - server_addr(normalised)='<vm>:9000' ... transport='Kcp' join_token_present=True join_token_len=281
+[E2E] C6 PASS join accepted, game session connected (session user_id='ad2e928b...')
+[E2E] D10 RequestResync() sent at 30.0s (keyframes before=15)
+[E2E] C7 snapshot #1050 tick 165649 delta sent 1034 ack 1032 rtt 140ms entities=76 keyframes=35 deltas=1015
+[E2E] heartbeat: ran 70.1s, stillConnected=True rtt=140ms survived60s=True
+[E2E] D10 keyframes after resync=35 (delta=20)
+```
+
+### SoloVisibilityProbe (`runSeconds` 75): PASS
+
+Driver `how=finished`. Report lines: `USER_ID=8656fc67...`, `IN_WORLD as 8656fc67... on map 'map_01' via Protobuf`, then a `count` line every 5 s (`count=38` at t=0, `70` at 5 s, `76` from 10 s on, `peak=76`), `FINAL count=76 peak=76`, `DONE`. No `FATAL`.
+Expected: `DONE`, no `FATAL`, own entity visible (`count` >= 1): all met. The gateway TLS wiring is proven for the second harness shape (the first run failed here with `TcpTls` without `TlsOptions`).
+
+`PEER_VISIBLE at t=0s` and `LOCAL_PEER_PRESENT_FOR=75.0s` were printed although no second client was connected. The probe's `peerPresent` is `World.Count >= 2`, and the map's server enemies count. See finding R1.
+
+### TwoClientVisibilityHarness: PASS
+
+| Check | Expected | Result | Verdict |
+|---|---|---|---|
+| `DistinctIdentities` | `true` | `true` (users `072e6ee1...` and `4e0aa4d6...`) | PASS |
+| `ASeesB` / `BSeesA` | `true` / `true` | `true` / `true` | PASS |
+| `RemotePositionAdvanced` | `true` | `true` (B as seen by A matched B as reported by B at every 4 s sample, x from -0.95 to 113.14) | PASS |
+| `RemovalObservedByA` | `true` | `true` (`WorldCountAAfterBLeft=59`, B gone from A's world) | PASS |
+| `FatalError` / `Finished` | empty / `true` | empty / `true` | PASS |
+
+Other fields: `WorldCountA=62`, `WorldCountB=63`, `MaxWorldCountA=MaxWorldCountB=122`, `EntitiesInSnapshotA=122`, `EverSawEachOther=true`, `RemovalWaitSeconds=0.20`.
+
+### Cause evidence for the intermittent Nakama SSL error
+
+Commit `0ea917c` logs `[SampleNakamaAuth] TLS attempt N/2 for <path> failed: unityError=..., pinCheck=...` (a warning) when a pinned https call fails, then retries once.
+In this run the Editor log holds **zero** `[SampleNakamaAuth]` warning lines and zero `Unable to complete SSL` lines: every pinned Nakama call (device auth, re-auth, `gateway_token` RPC, for all five sessions) succeeded on the first attempt.
+So the intermittent error of the first run did not recur in this one session, and no `pinCheck` value was captured. The retry path stayed untested here. The first run's three scenes (two failed, one passed in one session) cannot be explained from this run alone; treat the error as not reproduced, not as fixed.
+
+### Findings (follow-ups for the E2ECertification sample; the files are outside this subtask's path, not edited)
+
+- **R1. `SoloVisibilityProbe` reports `PEER_VISIBLE` with no peer.** `peerPresent = _client.World.Count >= 2` counts server-spawned enemies (`enemy-*`), so the probe reports a peer at t=0 on any map with NPCs and `LOCAL_PEER_PRESENT_FOR` is meaningless for the two-process shape. Suggested fix: count only entities whose id is not `enemy-` prefixed and not the own id (or a player flag if the snapshot has one). The probe's pass condition (`DONE`, no `FATAL`, own entity visible) is unaffected.
+- **R2. Unrelated Editor error at startup:** `ArgumentOutOfRangeException: Index was out of range ...` (Unity Search indexing on a fresh project), same as the first run; not from the package or the samples.
+
+### What the rerun proves
+
+Against the cloud stack (gateway TLS, Nakama https, both pinned, `GAMESERVER_SEALED=require`): device auth, same-user re-auth, the `gateway_token` RPC, the gateway hop, a KCP/UDP game hop with a verified sealed session, 1053 snapshots over 70 s with keyframes, deltas and a resync, heartbeat survival, a reconnect inside the hold, and two clients seeing each other, moving and leaving.
+Not proven: the intermittent SSL error's cause, a second client process for `SoloVisibilityProbe` (covered by `TwoClientVisibilityHarness`), WebGL or device builds (this was the Windows Editor).
