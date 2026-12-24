@@ -2,7 +2,7 @@
 
 Go from an empty Unity 6000.6 project to a game client running against a hosted stack in under one hour. You install the Cuvara packages, import the Quickstart sample, let the Cuvara Hosting window write a Connection Profile, and press Play in two instances.
 
-> **Release status.** This guide names `com.cuvara.netcode` **v0.55.0** and `com.cuvara.hosting` **v0.1.0**. Both tags are pending their release gates. Until the tags exist, the Git URLs below do not resolve.
+> **Release status.** This guide names `com.cuvara.netcode` **v0.55.0**, `com.cuvara.hosting` **v0.1.0** and Shared.GameLogic **sgl-v0.7.0**. All three tags exist and the Git URLs below resolve. `com.cuvara.netcode` v0.56.0 also works with the same two other packages. See [Timed run](#timed-run) for what was checked.
 
 ## What you get
 
@@ -65,6 +65,8 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 1. Open **Window > Package Management > Package Manager**.
 2. Select **+ > Install package from git URL**. Install each URL below, one at a time. Wait for the compile to finish before the next one.
 
+   After you install `com.cuvara.netcode` (item 1) and before you install Shared.GameLogic (item 2), the Console shows compile errors such as `error CS0246: The type or namespace name 'Shared' could not be found`. This is expected: `com.cuvara.netcode` needs Shared.GameLogic. The errors go away when item 2 finishes compiling. Do not continue to item 3 while errors remain.
+
    1. `com.cuvara.netcode` v0.55.0:
 
       ```text
@@ -105,7 +107,7 @@ The sample lands in `Assets/Samples/Cuvara Netcode/<version>/Quickstart/`. Its o
 
 ## 5. Connect the Hosting window and write the profile (~8 min)
 
-1. Set **Edit > Project Settings > Editor > Asset Serialization > Mode** to **Force Text**. The profile writer refuses any other mode.
+1. Check that **Edit > Project Settings > Editor > Asset Serialization > Mode** is **Force Text**. A new project uses it by default. If your project uses another mode, set **Force Text**: the profile writer refuses any other mode.
 2. Open **Window > Cuvara > Hosting**.
 3. In **API token**, paste `<your-api-token>` and select **Save**.
    - The token goes to the OS keychain (Windows Credential Manager, macOS Keychain, Linux libsecret). If no keychain is available, it goes to `EditorPrefs`.
@@ -195,26 +197,45 @@ More sample-specific problems are in [Samples~/Quickstart/README.md](../Samples~
 
 ## Timed run
 
-**Status: not yet done.** This section is a human gate. The owner fills it in with a person who is new to the project, using only this guide. The guide passes when the total is under 60 minutes.
+**Status: partly done. The human gate is still open.** An agent ran steps 1 to 5 on 2026-12-25 against a scratch project. This is not the gate run. The gate needs a person who is new to the project, using only this guide, with a provisioned stack. The guide passes when the total is under 60 minutes.
+
+Agent run (2026-12-25, scratch project, deleted after the run):
+
+- Date: 2026-12-25
+- Tester: agent (not new to the project). The agent emulated the Editor UI steps in batch mode, so the times are not human times.
+- Unity version: 6000.6.7f1
+- Operating system: Windows 11
+- Emulation: step 1 used `Unity -createProject` (no template). Steps 2 and 3 edited `Packages/manifest.json` and ran the Editor once per install, in the guide order. Step 4 copied `Samples~/Quickstart` from the package cache to `Assets/Samples/Cuvara Netcode/0.55.0/Quickstart/`. Step 5 wrote a profile asset by hand with placeholder hosts, as in [Another stack](../Samples~/Quickstart/README.md#another-stack), because no Hosting stack was provisioned. The Hosting window itself was not opened.
+- Result: steps 1 to 5 reached zero compile errors. The `Cuvara.Hosting.Editor` assembly was compiled and its `HostingWindow` type (menu **Window > Cuvara > Hosting**) was present. The Quickstart scene loaded with the profile assigned and `Map Id` `map_01`. Netcode v0.56.0 with the same other two packages also compiled with zero errors.
+- Not run: steps 6 and 7 (no live stack was used yet, so no session connected and `Players: 2` was not seen). Step 8 (the Hosting API token needs the account owner).
+
+| Step | Planned (min) | Agent run (min) | Human run (min) |
+|---|---|---|---|
+| 1 Create an empty Unity 6000.6 project | 3 | 0.5 | |
+| 2 Add the OpenUPM scoped registry | 3 | 0.2 | |
+| 3 Add the packages by Git URL | 8 | 0.9 (three installs) | |
+| 4 Import the Quickstart sample | 3 | 0.2 | |
+| 5 Connect the Hosting window and write the profile | 8 | 0.1 (profile by hand, no window) | |
+| 6 Run the Quickstart scene | 7 | NOT_RUN | |
+| 7 Start a second instance | 8 | NOT_RUN | |
+| 8 Optional: repository, build, release, rollback | 10 | NOT_RUN | |
+| **Total** | **50** | | |
+
+Blockers found by the agent run: none for steps 1 to 5.
+
+Doc fixes from the agent run:
+
+- The release status note said the tags were pending. The tags `v0.55.0`, `v0.56.0` (Netcode), `v0.1.0` (Hosting) and `sgl-v0.7.0` resolve now.
+- Step 3 now says that compile errors after the first install are expected until Shared.GameLogic is installed. In the run, the first install gave 267 error lines (89 distinct), all `CS0246` for the missing `Shared` types. They were gone after item 2.
+- Step 5 now says that a new project is already in **Force Text** mode.
+
+Human gate checklist (open):
 
 - [ ] Date: ________
 - [ ] Tester (new to the project): ________
 - [ ] Unity version: ________
 - [ ] Operating system: ________
 - [ ] Stack and account were ready before the timer started
-
-| Step | Planned (min) | Actual (min) |
-|---|---|---|
-| 1 Create an empty Unity 6000.6 project | 3 | |
-| 2 Add the OpenUPM scoped registry | 3 | |
-| 3 Add the packages by Git URL | 8 | |
-| 4 Import the Quickstart sample | 3 | |
-| 5 Connect the Hosting window and write the profile | 8 | |
-| 6 Run the Quickstart scene | 7 | |
-| 7 Start a second instance | 8 | |
-| 8 Optional: repository, build, release, rollback | 10 | |
-| **Total** | **50** | |
-
 - [ ] Both instances showed `Players: 2`
 - [ ] Pass: total under 60 minutes (yes / no): ________
 - [ ] Blockers found: ________
