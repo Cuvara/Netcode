@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`Documentation~/QUICKSTART.md` timed run:** an agent ran steps 1 to 5 on Unity 6000.6.7f1 (2026-12-25) in a scratch project and recorded the result and per-step times in the "Timed run" section. Steps 6 to 8 are not run yet, and the human timed-run gate stays open.
+- **`Documentation~/QUICKSTART.md` fixes from that run:**
+  - The release status note no longer says the tags are pending: `v0.55.0`, `v0.56.0`, Hosting `v0.1.0` and `sgl-v0.7.0` resolve.
+  - Step 3 now says that `CS0246` compile errors after the first `com.cuvara.netcode` install are expected until Shared.GameLogic is installed.
+  - Step 5 now says that **Force Text** is the default for a new project.
+
 ## [0.56.0] - 2026-12-23
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
