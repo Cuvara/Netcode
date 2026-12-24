@@ -48,13 +48,13 @@ and `com.rpgmmo.shared-gamelogic` to your project's `Packages/manifest.json`:
     }
   ],
   "dependencies": {
-    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.53.0"
+    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.57.0"
   }
 }
 ```
 
 Or **Window › Package Manager › + › Add package from git URL**:
-`https://github.com/Cuvara/Netcode.git#v0.53.0`.
+`https://github.com/Cuvara/Netcode.git#v0.57.0`.
 
 The dependencies of this package still come from the OpenUPM scoped registry, so keep the
 `scopedRegistries` block in your manifest. The scopes cover UniTask (`com.cysharp`) and
@@ -92,7 +92,7 @@ the package version to your manifest:
     }
   ],
   "dependencies": {
-    "com.cuvara.netcode": "0.53.0"
+    "com.cuvara.netcode": "0.57.0"
   }
 }
 ```

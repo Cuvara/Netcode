@@ -2,7 +2,7 @@
 
 Go from an empty Unity 6000.6 project to a game client running against a hosted stack in under one hour. You install the Cuvara packages, import the Quickstart sample, let the Cuvara Hosting window write a Connection Profile, and press Play in two instances.
 
-> **Release status.** This guide names `com.cuvara.netcode` **v0.55.0** and `com.cuvara.hosting` **v0.1.0**. Both tags are pending their release gates. Until the tags exist, the Git URLs below do not resolve.
+> **Release status.** This guide names `com.cuvara.netcode` **v0.57.0** and `com.cuvara.hosting` **v0.1.0**. Both tags are pending their release gates. Until the tags exist, the Git URLs below do not resolve.
 
 ## What you get
 
@@ -65,10 +65,10 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 1. Open **Window > Package Management > Package Manager**.
 2. Select **+ > Install package from git URL**. Install each URL below, one at a time. Wait for the compile to finish before the next one.
 
-   1. `com.cuvara.netcode` v0.55.0:
+   1. `com.cuvara.netcode` v0.57.0:
 
       ```text
-      https://github.com/Cuvara/Netcode.git#v0.55.0
+      https://github.com/Cuvara/Netcode.git#v0.57.0
       ```
 
    2. Shared.GameLogic (the manual dependency of `com.cuvara.netcode`):
@@ -86,7 +86,7 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 You can add the same packages as lines in `Packages/manifest.json` instead:
 
 ```json
-"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.55.0",
+"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.57.0",
 "com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0",
 "com.cuvara.hosting": "https://github.com/Cuvara/com.cuvara.hosting.git#v0.1.0"
 ```
