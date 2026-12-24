@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-24
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). The tested Shared.GameLogic pin moves to `sgl-v0.12.0`.
+
+### Changed
+
+- CI and `package.json` `x-manualDependencies` pin Shared.GameLogic `sgl-v0.12.0` (was `sgl-v0.7.0`); golden vector replay re-verified at the new tag.
+- README: the Git URL is the first install route; the OpenUPM route is marked not yet listed (see `Documentation~/OPENUPM.md`); the shared-gamelogic pin examples name `sgl-v0.12.0`.
+- Docs: README and `Documentation~/QUICKSTART.md` install references (Git URL, manifest snippets, release-status note) move to `#v0.57.0` (OpenUPM snippet `0.57.0`); minimum-version statements stay.
+
+### Fixed
+
+- E2ECertification samples pass the gateway TLS options to the transport factory, accept a remote Nakama/gateway endpoint and server key, and can pin Nakama https to a PEM certificate. Cloud run record: `Documentation~/evidence/2026-12-23-sample-runs.md` (NetcodeE2EHarness, SoloVisibilityProbe, TwoClientVisibilityHarness PASS; PartyDungeonProbe 4/4 PASS).
+
+### Tests
+
+- EditMode tests for `ContentClient`, `ContentJsonReader` and `ContentReadyEvent` against a loopback HTTP fake (`ContentClientTests`, 44 cases).
+
 ## [0.56.0] - 2026-12-23
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
