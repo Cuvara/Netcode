@@ -2,7 +2,7 @@
 
 Go from an empty Unity 6000.6 project to a game client running against a hosted stack in under one hour. You install the Cuvara packages, import the Quickstart sample, let the Cuvara Hosting window write a Connection Profile, and press Play in two instances.
 
-> **Release status.** This guide names `com.cuvara.netcode` **v0.55.0**, `com.cuvara.hosting` **v0.1.0** and Shared.GameLogic **sgl-v0.7.0**. All three tags exist and the Git URLs below resolve. `com.cuvara.netcode` v0.56.0 also works with the same two other packages. See [Timed run](#timed-run) for what was checked.
+> **Release status.** This guide names `com.cuvara.netcode` **v0.57.0**, `com.cuvara.hosting` **v0.1.0** and Shared.GameLogic **sgl-v0.12.0**. All three tags exist and the Git URLs below resolve. The [agent run](#timed-run) used the earlier pins `com.cuvara.netcode` v0.55.0 and Shared.GameLogic sgl-v0.7.0.
 
 ## What you get
 
@@ -67,16 +67,16 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 
    After you install `com.cuvara.netcode` (item 1) and before you install Shared.GameLogic (item 2), the Console shows compile errors such as `error CS0246: The type or namespace name 'Shared' could not be found`. This is expected: `com.cuvara.netcode` needs Shared.GameLogic. The errors go away when item 2 finishes compiling. Do not continue to item 3 while errors remain.
 
-   1. `com.cuvara.netcode` v0.55.0:
+   1. `com.cuvara.netcode` v0.57.0:
 
       ```text
-      https://github.com/Cuvara/Netcode.git#v0.55.0
+      https://github.com/Cuvara/Netcode.git#v0.57.0
       ```
 
    2. Shared.GameLogic (the manual dependency of `com.cuvara.netcode`):
 
       ```text
-      https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0
+      https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0
       ```
 
    3. `com.cuvara.hosting` v0.1.0:
@@ -88,8 +88,8 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
 You can add the same packages as lines in `Packages/manifest.json` instead:
 
 ```json
-"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.55.0",
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.7.0",
+"com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.57.0",
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0",
 "com.cuvara.hosting": "https://github.com/Cuvara/com.cuvara.hosting.git#v0.1.0"
 ```
 
