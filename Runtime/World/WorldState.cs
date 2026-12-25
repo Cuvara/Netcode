@@ -99,6 +99,32 @@ namespace Cuvara.Netcode.World
         public int Count => _merger.Count;
 
         /// <summary>
+        /// Number of visible entities of type <c>"player"</c> whose id is not
+        /// <paramref name="selfId"/> — the remote players, excluding the local one.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Count"/> cannot answer "is another client here": server-spawned enemies
+        /// (type <c>"mob"</c>) and any other non-player entity count towards it, so a probe
+        /// that waits for <c>Count &gt;= 2</c> releases before a second client joins. A
+        /// player entity's id is the user id. A null or empty <paramref name="selfId"/>
+        /// excludes nothing, so every player is counted. Zero allocation: iterates the
+        /// concrete <see cref="EntityMap"/>, not the interface, so the enumerator is not boxed.
+        /// </remarks>
+        public int CountRemotePlayers(string selfId)
+        {
+            var remote = 0;
+            var noSelf = string.IsNullOrEmpty(selfId);
+            foreach (var pair in EntityMap)
+            {
+                var entity = pair.Value;
+                if (!string.Equals(entity.Type, "player", System.StringComparison.Ordinal)) continue;
+                if (!noSelf && string.Equals(entity.Id, selfId, System.StringComparison.Ordinal)) continue;
+                remote++;
+            }
+            return remote;
+        }
+
+        /// <summary>
         /// Entities carried by the most recently applied snapshot — <b>not</b> the number
         /// currently visible, which is <see cref="Count"/>.
         /// </summary>

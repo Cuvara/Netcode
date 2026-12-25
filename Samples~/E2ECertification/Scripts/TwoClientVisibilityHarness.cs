@@ -207,8 +207,9 @@ namespace Samples.NetcodeE2E
             var deviceB = "two-client-B-" + tag;
             Debug.Log($"[2C] encoding={encoding} deviceA={deviceA} deviceB={deviceB}");
 
-            // Two independent auth clients over plain HTTP — no Nakama SDK and nothing
-            // outside this package, so the sample compiles for an external consumer.
+            // Two independent auth clients over HTTP(S), with a pinned certificate when
+            // TLS is used — no Nakama SDK and nothing outside this package, so the
+            // sample compiles for an external consumer.
             // Separate instances also mean neither can inherit the other's session.
             LoadPinnedCertificate();
             var authA = NewAuth();
