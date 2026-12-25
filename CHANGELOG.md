@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-25
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
+
 ### Added
 
 - `WorldState.CountRemotePlayers(selfId)`: the number of player entities in the world state other than `selfId`. Test: `WorldStateRemotePlayerCountTests`.
@@ -17,6 +21,8 @@
   - Step 6 has a new item about the Nakama scheme: Unity 6000.6 blocks plain `http://` until **Allow downloads over HTTP** is set, and a self-signed `https://` Nakama certificate fails with `SSL CA certificate error` because the sample pins only the gateway certificate.
   - Step 7 shows the player command-line key form (`--CUVARA_NAKAMA_SERVER_KEY=<your-server-key>`).
   - Troubleshooting has two new rows, for `Insecure connection not allowed` and `SSL CA certificate error`.
+- CI `samples` job installs `com.cuvara.dots` `v0.35.1` (was `v0.33.0`); `Documentation~/SUPPORT-POLICY.md` updated to match.
+- Docs: README and `Documentation~/QUICKSTART.md` install references (Git URL, manifest snippets, release-status note) move to `#v0.57.1` (OpenUPM snippet `0.57.1`); minimum-version statements stay.
 
 ### Fixed
 
