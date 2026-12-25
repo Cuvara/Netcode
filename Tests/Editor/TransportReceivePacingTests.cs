@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -196,7 +197,15 @@ namespace Cuvara.Netcode.Tests.Editor
                             }
 
                             ReceiveOne();
-                        }, CancellationToken.None, TaskContinuationOptions.None, scheduler);
+                        }, CancellationToken.None, TaskContinuationOptions.HideScheduler, scheduler);
+                        // HideScheduler: inside this continuation TaskScheduler.Current is the frame
+                        // scheduler. Mono's Socket.BeginReceive (QueueIOSelectorJob) calls
+                        // sem.WaitAsync().ContinueWith(...) with no explicit scheduler when the read
+                        // semaphore of the previous receive is not yet released by the I/O thread, so
+                        // it queued its own internal job on the frame context. That frame ran only
+                        // Mono's job, read no datagram, and the frame count became 31 instead of 30
+                        // (Unity Mono only; CoreCLR never does this). HideScheduler sends such foreign
+                        // work to the default scheduler.
                     }
 
                     ReceiveOne();
@@ -210,6 +219,11 @@ namespace Cuvara.Netcode.Tests.Editor
                         int before = consumed;
                         context.RunFrame();
                         perFrame.Add(consumed - before);
+
+                        // Simulate a foreign callback on the frame context (what Mono's internal
+                        // job did): a frame that runs it reads no datagram, on every runtime. The
+                        // boundary assert below must count only frames that read a datagram.
+                        if (!drainEachWake && frame == 0) context.Post(_ => { }, null);
                     }
 
                     // Close under the receive still pending and let its continuation run, so the
@@ -234,7 +248,9 @@ namespace Cuvara.Netcode.Tests.Editor
                 {
                     // The defect, reproduced: one datagram per frame.
                     Assert.That(perFrame.TrueForAll(n => n <= 1), Is.True, "one datagram per frame");
-                    Assert.That(perFrame.Count, Is.EqualTo(Backlog));
+                    // Count only frames that read a datagram: a frame that ran a foreign callback
+                    // reads none and is not part of the pacing contract.
+                    Assert.That(perFrame.Count(n => n > 0), Is.EqualTo(Backlog), "one frame per datagram");
                 }
 
                 Assert.That(pair.FramesReadable(), Is.EqualTo(Backlog));

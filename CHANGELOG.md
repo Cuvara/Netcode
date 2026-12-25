@@ -13,6 +13,10 @@
 - The `push` kind of `command_opcodes.json` is documented as server-only: the client never executes it, so it is not replayed. `aoi.json` and `hitbox_rewind.json` stay server-only. `custom_fields.json` is documented as pending, not server-only: ADR-36 makes it one fixture for the server loader and the Netcode client reader, and Netcode replays its item and schema-only cases once `x3-netcode-reader` ships. `Documentation~/NETCODE.md` lists the replayed, server-only and pending files; `Documentation~/PREDICTION.md` and `Documentation~/SUPPORT-POLICY.md` name the new CI pin.
 - CI `wire` job: the fetch of the backend's generated `Wire.cs` now retries transient failures (`curl --retry 5 --retry-all-errors --retry-delay 5`, with connect and total timeouts), so one 5xx or dropped connection from `raw.githubusercontent.com` does not fail the drift gate.
 
+### Fixed
+
+- Flaky `TransportReceivePacingTests.AReceiveLoopContinuedOnTheFrameContext_ReadsTheBacklog(False)` (`Expected: 30 But was: 31`, seen in client CI on Unity Mono, not on CoreCLR). Root cause: the test's receive continuation ran on the frame scheduler, so `TaskScheduler.Current` inside it was that scheduler; Mono's `Socket.BeginReceive` path (`QueueIOSelectorJob`: `sem.WaitAsync().ContinueWith(...)` with no explicit scheduler) then queued its own internal job on the frame context. That frame ran only Mono's job, read no datagram, and the frame count became 31. It is not a production defect: production reads through `UdpDatagramDrain` (the `True` case). Fix, test only: the receive continuation uses `TaskContinuationOptions.HideScheduler`, the boundary assert counts only frames that read a datagram, and the `False` case posts one no-op callback to the frame context after the first frame so a stray callback is exercised on every runtime. The test still fails when a frame reads two datagrams (`n <= 1`) or when the backlog is not read.
+
 ## [0.57.1] - 2026-12-25
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
