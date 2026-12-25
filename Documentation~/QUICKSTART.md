@@ -2,7 +2,7 @@
 
 Go from an empty Unity 6000.6 project to a game client running against a hosted stack in under one hour. You install the Cuvara packages, import the Quickstart sample, let the Cuvara Hosting window write a Connection Profile, and press Play in two instances.
 
-> **Release status.** This guide names `com.cuvara.netcode` **v0.57.1**, `com.cuvara.hosting` **v0.1.0** and Shared.GameLogic **sgl-v0.12.0**. All three tags exist and the Git URLs below resolve. The [agent run](#timed-run) used the earlier pins `com.cuvara.netcode` v0.55.0 and Shared.GameLogic sgl-v0.7.0.
+> **Release status.** This guide names `com.cuvara.netcode` **v0.57.1**, `com.cuvara.hosting` **v0.1.0** and Shared.GameLogic **sgl-v0.14.0**. All three tags exist and the Git URLs below resolve. The [agent run](#timed-run) used the earlier pins `com.cuvara.netcode` v0.55.0 and Shared.GameLogic sgl-v0.7.0.
 
 ## What you get
 
@@ -76,7 +76,7 @@ Unity Package Manager does not resolve Git dependencies of a package. Install th
    2. Shared.GameLogic (the manual dependency of `com.cuvara.netcode`):
 
       ```text
-      https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0
+      https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0
       ```
 
    3. `com.cuvara.hosting` v0.1.0:
@@ -89,7 +89,7 @@ You can add the same packages as lines in `Packages/manifest.json` instead:
 
 ```json
 "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.57.1",
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0",
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0",
 "com.cuvara.hosting": "https://github.com/Cuvara/com.cuvara.hosting.git#v0.1.0"
 ```
 
@@ -209,7 +209,7 @@ Agent run (scratch project and scratch stack, both deleted after the run; the li
 - Date: 2026-12-25 local time (2026-12-24 in UTC). Steps 1 to 5 were run twice, offline first and again in the live run. The times below are from the live run for steps 6 and 7 and from the offline run for steps 1 to 5.
 - Tester: agent (not new to the project). The agent emulated the Editor UI steps in batch mode, so the times are not human times.
 - Unity version: 6000.6.7f1
-- Package pins used: `com.cuvara.netcode` v0.55.0 and Shared.GameLogic sgl-v0.7.0 (the guide now names v0.57.1 and sgl-v0.12.0).
+- Package pins used: `com.cuvara.netcode` v0.55.0 and Shared.GameLogic sgl-v0.7.0 (the guide now names v0.57.1 and sgl-v0.14.0).
 - Operating system: Windows 11
 - Emulation: step 1 used `Unity -createProject` (no template). Steps 2 and 3 edited `Packages/manifest.json` and ran the Editor once. Step 4 copied `Samples~/Quickstart` from the package cache to `Assets/Samples/Cuvara Netcode/0.55.0/Quickstart/`. Step 5 wrote the profile asset by hand (gateway TLS on with the pinned certificate and target host, Nakama key ref `CUVARA_NAKAMA_SERVER_KEY`), because no Hosting stack was provisioned. The Hosting window was not opened. Step 6 ran Play mode in `-batchmode -nographics` with the Editor started from a shell that held `CUVARA_NAKAMA_SERVER_KEY`. A throwaway observer script in the scratch project (not in the package) logged the status lines and the player positions once per second, because the status line is drawn with `OnGUI`. Step 7 ran a Windows Mono player build, started with `-batchmode -nographics --CUVARA_NAKAMA_SERVER_KEY=<key>` and no variable, while the Editor stayed in Play mode. The observer drove the movement of the player for 5 seconds (held key `D`).
 - Stack: a scratch test stack on a Linux VM, started with `stack.sh --scratch` from a private copy of `backend/deploy` with generated throwaway keys (Nakama server key, JWT and join secrets) and a self-signed certificate (`tls/make-self-signed.sh`) on the gateway. The Nakama hop was plain HTTP for the main run. The KCP transport key was empty and the sealed session off. The stack was torn down after the run. No host name, key or token is written in this guide.

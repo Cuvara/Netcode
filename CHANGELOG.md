@@ -2,8 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Golden vector replay now covers the `command_opcodes.json` range cases: each case is checked against `CustomCommandRange`.
+- A golden vector inventory test lists the `GoldenVectors/*.json` files of the pinned Shared.GameLogic tag and fails when a file is neither replayed nor on the server-only list, so a vector file added by a later `sgl-v` tag cannot go unnoticed.
+
 ### Changed
 
+- Shared.GameLogic pin `sgl-v0.12.0` to `sgl-v0.14.0` in `package.json` `x-manualDependencies` and in CI. The replay now includes the vector files added in `sgl-v0.13.0`.
+- `custom_fields.json` and the `push` kind of `command_opcodes.json` are documented as server-only: the client never executes them, so they are not replayed. `aoi.json` and `hitbox_rewind.json` stay server-only. `Documentation~/NETCODE.md` lists the replayed and server-only files; `Documentation~/PREDICTION.md` and `Documentation~/SUPPORT-POLICY.md` name the new CI pin.
 - CI `wire` job: the fetch of the backend's generated `Wire.cs` now retries transient failures (`curl --retry 5 --retry-all-errors --retry-delay 5`, with connect and total timeouts), so one 5xx or dropped connection from `raw.githubusercontent.com` does not fail the drift gate.
 
 ## [0.57.1] - 2026-12-25

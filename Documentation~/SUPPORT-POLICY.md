@@ -80,11 +80,11 @@ v4.3.2, unchanged since v0.53.0).
 |---|---|---|---|---|
 | `validate` | Validate package | none (Node, Python) | package metadata and file checks | `package.json` has `name`, `version`, `displayName`, `description`, `unity`; `CHANGELOG.md` has an entry for the current version; every Unity-visible file has a `.meta` (`.github/scripts/check_metas.py`); lists asmdef names |
 | `headless` | Headless tests (dotnet) | none (.NET 10) | `dotnet test` on `Tests~/Headless`, with `Shared.GameLogic` checked out at the tag in `package.json` `x-manualDependencies` | the test files listed in the csproj pass; zero executed tests fails the job |
-| `samples` | Compile samples (6000.6.7f1) | 6000.6.7f1, EditMode | imports every sample declared in `package.json` (`samples`) into a bootstrapped project that also holds `com.cuvara.dots` `v0.35.1`, `sgl-v0.12.0`, VContainer, MessagePipe, and the Input System package | the samples and the `com.cuvara.dots` netcode adapter compile; samples are not run |
-| `test` | Unity Tests (6000.6.7f1) | 6000.6.7f1, **EditMode only** | `Tests/Editor` against the package as `file:../package`, with UniTask 2.5.11, VContainer 1.18.0, `sgl-v0.12.0` | zero executed tests, any failure or any error fails the job |
+| `samples` | Compile samples (6000.6.7f1) | 6000.6.7f1, EditMode | imports every sample declared in `package.json` (`samples`) into a bootstrapped project that also holds `com.cuvara.dots` `v0.35.1`, `sgl-v0.14.0`, VContainer, MessagePipe, and the Input System package | the samples and the `com.cuvara.dots` netcode adapter compile; samples are not run |
+| `test` | Unity Tests (6000.6.7f1) | 6000.6.7f1, **EditMode only** | `Tests/Editor` against the package as `file:../package`, with UniTask 2.5.11, VContainer 1.18.0, `sgl-v0.14.0` | zero executed tests, any failure or any error fails the job |
 | `install-probe` | Install probe (`bare`) | 6000.6.7f1, EditMode compile | package only, no registry | informational, may fail (`continue-on-error`) |
 | `install-probe` | Install probe (`openupm-registry-only`) | same | package plus the OpenUPM scoped registry | informational, may fail |
-| `install-probe` | Install probe (`documented-prereqs`) | same | package, OpenUPM registry, `sgl-v0.12.0`: the install the README documents | **required**: must compile |
+| `install-probe` | Install probe (`documented-prereqs`) | same | package, OpenUPM registry, `sgl-v0.14.0`: the install the README documents | **required**: must compile |
 | `install-probe` | Install probe (`no-vcontainer`) | same | documented install with VContainer withheld | **required**: must compile; proves `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` drop out cleanly |
 | `wire` | Generated Wire.cs matches the backend | none | `cmp` of `Runtime/Protocol/Generated/Wire.cs` with `rpg-mmo-server` `develop` | byte-identical, or the job fails with a diff |
 
@@ -97,8 +97,7 @@ What is **not** tested by package CI:
 - **Samples at runtime.** The `samples` job compiles them. Nothing runs them.
 - **Compile-checked only rows** in section 2.
 - **Other Unity versions.** Every Unity job uses `6000.6.7f1`.
-- **`sgl-v0.14.0`, the Shared.GameLogic tag the client pins on `develop`.** CI pins `sgl-v0.12.0`;
-  see section 6.
+- **`sgl-v0.14.0` golden vectors beyond the replayed set.** CI pins `sgl-v0.14.0`; the vector files the client never executes (`aoi.json`, `hitbox_rewind.json`, `custom_fields.json`, and the `push` kind of `command_opcodes.json`) are not replayed. See section 6.
 - **`com.cuvara.dots` newer than `v0.35.1`.** Only the `samples` job installs dots, at `v0.35.1`;
   the client pins the same `v0.35.1`.
 
@@ -148,20 +147,19 @@ support an editor below `6000.6`. The client project is on `6000.6.7f1`, and pac
 
 | Package CI | Pins | Current row | Lag | Source |
 |------------|------|-------------|-----|--------|
-| Netcode | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
+| Netcode | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | Netcode `72623a4` `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
 | Netcode | dots `v0.35.1` (job `samples` only) | `v0.35.0` (canonical); client `4e802cf` pins `v0.35.1` | Current: matches the client pin; a patch of the canonical row's minor | this tree `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
-| Netcode `package.json` | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
+| Netcode `package.json` | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | Netcode `72623a4` `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
 
 The canonical `PACKAGE-COMPATIBILITY.md` still lists the v0.53.0 CI pins (`sgl-v0.7.0`, dots
-`v0.33.0`). The `sgl-v0.12.0` and dots `v0.35.1` rows above are read from this tree, not copied from
-it. The sgl pin moved in `v0.57.0`; the dots pin moved in `v0.57.1`.
+`v0.33.0`). The `sgl-v0.14.0` and dots `v0.35.1` rows above are read from this tree, not copied from
+it. The sgl pin moved to `sgl-v0.14.0` after `v0.57.1` (it moved to `sgl-v0.12.0` in `v0.57.0`); the dots pin moved in `v0.57.1`.
 
 What this means for Netcode:
 
-- Netcode is tested in CI against `sgl-v0.12.0`. Its behaviour with `sgl-v0.14.0` (the client pin)
-  is covered by the client pin only, not by package CI. `sgl-v0.9.0` and `sgl-v0.10.0` are older than
-  the CI pin and are not tested either.
-- The Netcode `package.json` `x-manualDependencies` entry points to `sgl-v0.12.0`. It is a manual
+- Netcode is tested in CI against `sgl-v0.14.0`, the same tag the client pins. `sgl-v0.9.0` and `sgl-v0.10.0` are older than
+  the CI pin and are not tested.
+- The Netcode `package.json` `x-manualDependencies` entry points to `sgl-v0.14.0`. It is a manual
   dependency, not UPM-resolved, so the client manifest must pin its own `sgl-v` tag.
 - Netcode tags are cut on `develop`: `v0.57.1` is cut on `develop`; read Netcode state from
   `develop`, not `main`. (The canonical file records `v0.53.0` as not contained in `origin/main`

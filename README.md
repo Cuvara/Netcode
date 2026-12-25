@@ -65,7 +65,7 @@ The dependencies of this package still come from the OpenUPM scoped registry, so
 is in `package.json` under `x-manualDependencies`; see [Dependencies](#dependencies)):
 
 ```json
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0"
 ```
 
 ### OpenUPM
@@ -146,12 +146,12 @@ with `CS0246: The type or namespace name 'VContainer' could not be found`.
 **Must be added manually to your project's `Packages/manifest.json`:**
 
 - **Shared.GameLogic** (`com.rpgmmo.shared-gamelogic`) — deterministic game logic shared
-  with the server. **This version is tested against `sgl-v0.12.0`** (the pin in `package.json`).
+  with the server. **This version is tested against `sgl-v0.14.0`** (the pin in `package.json`).
   Since 0.46.0 it needs the character motor, projectiles, map geometry and snapshot v3 types,
   so it does not compile against `sgl-v0.6.0`.
 
 ```json
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0"
 ```
 
 This one cannot be declared by the package. A UPM package's `dependencies` accepts
