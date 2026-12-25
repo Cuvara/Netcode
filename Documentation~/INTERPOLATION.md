@@ -153,6 +153,72 @@ The GameObject mapping is Unity position = (server X, server Z + pivot offset, s
 The pivot offset is the capsule half height (1.0). The capsule pivot is at its centre, and
 server Z is the feet.
 
+## Remote entities through the presenter
+
+The presenter path adds no second interpolation. `WorldPresenter` (engine-neutral, see
+[NETCODE.md](NETCODE.md#presentation-core-engine-neutral) and
+[the presentation contract](decisions/0001-presentation-contract.md)) only decides when the
+binder runs. Each frame `WorldPresenter.Frame(deltaSeconds)` calls `WorldViewBinder.Tick` and then
+`WorldViewBinder.AdvanceFrame`. The binder drives the `InterpolationClock` and evaluates
+`SnapshotInterpolation` as described above.
+
+An interpolated remote entity reaches its transform like this:
+
+1. The binder evaluates the entity at `RenderTick` and calls
+   `IEntityStateView.SetState(id, x, y, z, hp, maxHp)`. Z is interpolated like X and Y.
+2. `TransformSinkView` forwards the position to `ITransformSink.SetPosition(id, x, y, z)`. Its
+   planar `IEntityView.SetState` goes to the inner view for health only and never writes a
+   position.
+3. The sink writes the transform. `GameObjectTransformSink` maps wire space to Unity space as
+   `(x, z + PivotHeight, y)`. `PivotHeight` defaults to `GameObjectEntityView.PivotHeight` (1.0).
+   Set it to 0 for a prefab whose pivot is at its feet.
+
+Facing takes the pose path. The binder calls `IEntityPoseView.SetPose`, and `TransformSinkView`
+forwards the facing to `ITransformSink.SetFacing(id, facingBrad)`. A facing of 0 means the server
+did not send one: the sink writes nothing and the entity keeps its last facing.
+
+What this means for a game:
+
+- **One writer per transform.** The sink is the only code that writes the transform of a networked
+  view. A view script that also assigns `transform.position` fights the sink one frame in two.
+  That reads as jitter, and it is not a network problem.
+- **Anything that reads a position reads the interpolated one.** `OverlayAnchorProvider` sits on
+  the sink seam, so name plates and health bars anchor to the position the entity is drawn at.
+  They do not anchor to the newest snapshot, which is `TargetDelay` ahead of the picture.
+- **Despawn and respawn.** `TransformSinkView.Despawn` calls `ITransformSink.Remove(id)` before the
+  inner view releases the visual. A sink never writes to an id it does not know. A late write for
+  a removed entity is a no-op.
+- **Sessions.** On a new session `WorldPresenter` calls `WorldViewBinder.Reset()` before the first
+  feed. That restarts the render clock, the sample rings and the estimators. The first frame of a
+  new session never interpolates against the old session's samples.
+- **Frame time.** `NetworkWorldPresenter` passes `Time.unscaledDeltaTime`. A paused or slowed
+  `Time.timeScale` does not change how fast the render clock advances.
+- **The local player is not interpolated.** It is drawn at the predicted position, through the same
+  sink. See [PREDICTION.md](PREDICTION.md#how-the-presenter-consumes-local-prediction).
+
+### Replicated projectiles are extrapolated, not interpolated
+
+A server projectile flies a straight line at constant velocity until it hits something. Its last
+snapshot position plus its replicated velocity (`vel_x`, `vel_y`, `vel_z`) predicts the path
+exactly. Interpolation would draw it `TargetDelay` behind that path. The local player's own
+predicted projectile is drawn at the present, so it would jump backwards at handover.
+
+`ProjectileExtrapolation.Evaluate(position, velocity, ageSeconds, maxSeconds)` returns the position
+advanced along the velocity for `ageSeconds`:
+
+- `ageSeconds` is clamped to `[0, maxSeconds]`. A negative or NaN age counts as 0.
+- `MaxSeconds` is 0.25 s. This is longer than the 0.05 s `MaxExtrapolation` of an entity, because
+  a projectile's velocity is replicated and not inferred from two samples. The cap still stops a
+  projectile whose snapshots ended (it hit, or left interest) from flying on the screen.
+- Z is advanced with X and Y.
+
+On the GameObject path, `ExtrapolatedProjectileView.Apply(position, velocity, ageSeconds)` calls it
+and writes the transform through `ProjectileSpace`. `ProjectileSpace` uses the same mapping,
+`(x, z + heightOffset, y)`. Set the view's `HeightOffset` to the sink's `PivotHeight` when a
+predicted view hands over to it, so the shot does not jump in height. A projectile view is the one
+exception to "all writes go through the sink": the game stops routing that entity type through the
+sink and feeds `Apply` from its own snapshot read.
+
 ## Edge cases
 
 | Situation | Behaviour |

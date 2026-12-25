@@ -158,6 +158,116 @@ projectiles.Unconfirmed += predicted => { /* server never claimed it */ };
   interval) is dropped after `HandoverTimeoutSeconds` (1 s) and reported, never kept.
 - Hits are not predicted: impact is `PROJECTILE_HIT` and damage is `DAMAGE`, both from the server.
 
+### Predicted projectile tracking: engine-neutral lifecycle
+
+`ProjectilePredictor` owns the simulation. It does not own a view. The lifecycle of a predicted
+shot on screen lives in plain C# under `Runtime/Presentation/Projectiles/`, so a GameObject view
+and a DOTS entity follow the same rules.
+
+`PredictedProjectileTracker` turns the set of predictions the predictor holds each frame into
+callbacks on an `IPredictedProjectileSink`:
+
+| Callback | When |
+|---|---|
+| `OnBegin(spawnSeq)` | The prediction is held for the first time. A view is created here. |
+| `OnUpdate(spawnSeq)` | The prediction is still held. The view is moved here. |
+| `OnEnd(spawnSeq, reason, entityId)` | The prediction is no longer held. The view is released here. |
+
+The sink reads the prediction's data (position, velocity, radius) from the predictor by
+`spawnSeq`. The tracker reports identity and lifecycle only. It references no prediction type,
+no `UnityEngine` type and no `Unity.Entities` type.
+
+A caller runs one frame in this order:
+
+```csharp
+tracker.BeginFrame();
+predictor.GetProjectiles(list);
+foreach (var p in list) tracker.Hold(p.SpawnSeq);                            // new: OnBegin, known: OnUpdate
+// from the predictor's events, usually raised in the same frame:
+//   HandedOver  -> tracker.MarkHandedOver(p.SpawnSeq, entityId)
+//   Unconfirmed -> tracker.MarkUnconfirmed(p.SpawnSeq)
+tracker.EndFrame();                                                          // OnEnd for every sequence not held
+```
+
+A prediction ends in one of four states. `PredictedProjectileEndReason` names them:
+
+| Reason | Meaning | What the view should do |
+|---|---|---|
+| `HandedOver` | The server's projectile entity with the same `spawn_seq` arrived. `entityId` is that entity. | Continue the visual on the entity's own view. Do not let it vanish. |
+| `Unconfirmed` | The server never claimed the shot within `HandoverTimeoutSeconds`. `entityId` is null. | Fade or drop the view. Nothing replaces it. |
+| `Removed` | The prediction left the held set and nothing said why (expired, or dropped by a predictor reset). | Drop the view. |
+| `Reset` | `tracker.Clear()` ran: a session boundary, a reconnect or a teardown. | Drop the view. |
+
+Rules the tracker keeps:
+
+- **A mark targets an earlier frame.** The predictor usually raises `HandedOver` on the frame the
+  prediction left the held set. `MarkHandedOver` and `MarkUnconfirmed` therefore apply to a
+  sequence tracked from an earlier frame. A mark for a sequence the tracker does not track returns
+  false and is ignored: that prediction never had a view.
+- **Holding a marked sequence again withdraws the mark.** When both marks are set, the later one
+  wins.
+- **Every sequence ends exactly once.** `OnEnd` may call `Clear` or `EndFrame`. An entry is removed
+  before its `OnEnd` runs, so a nested call ends the rest and the outer call skips them. `Hold`,
+  `Mark*` and `BeginFrame` from `OnEnd` are not supported.
+- **Clear at a session boundary.** The predictor restarts `spawn_seq` at 1 on `Reset`. Call
+  `tracker.Clear()` (on the GameObject path, `PredictedProjectileViews.Clear()`) together with
+  `ProjectilePredictor.Reset()`. Without it, a shot fired before the next frame reads as an update
+  of the old view with the same sequence.
+- **No allocation in steady state.** Storage is reused once the number of tracked predictions has
+  reached its peak.
+
+The GameObject adapter is `PredictedProjectileViews` (`Cuvara.Netcode.GameObjects.Projectiles`).
+It implements `IPredictedProjectileSink`, takes views from a `GameObjectViewPool` (`Prewarm` makes a
+shot cost one `SetActive(true)` and no `Instantiate`), and subscribes to `HandedOver` and
+`Unconfirmed`. Call `Sync()` once per frame after the predictor advanced. It raises
+`Ended(PredictedProjectileEnd)` after the view went back to the pool. The event carries the reason,
+the entity id for a handover, the last drawn position and `HadView`. When the pool refuses a view
+(the prefab does not resolve, or the admission budget is full), the shot is tracked without a view,
+counted in `RejectedCount`, and still ends with an event whose `HadView` is false.
+
+Two different positions meet at a handover. The predicted view is drawn at
+`PredictedProjectile.RenderPosition`, at the present. The authoritative entity is drawn by
+extrapolation (see [INTERPOLATION.md](INTERPOLATION.md#replicated-projectiles-are-extrapolated-not-interpolated)),
+also at the present. The two paths agree up to the small origin offset described above. The
+`Ended` event's last position lets a game blend instead of snapping. `com.cuvara.dots` does not use
+the tracker yet. Moving it onto the shared tracker is the planned follow-up in the
+[decision record](decisions/0001-presentation-contract.md).
+
+### How the presenter consumes local prediction
+
+Both adapters consume the same predictor with the same calls. The GameObject path runs them from
+`WorldPresenter`. The DOTS path runs them from `LocalPredictionSystem` and the client's session
+bridge.
+
+`WorldPresenter.Frame(deltaSeconds)` is the frame driver of the GameObject path. It runs, in order:
+
+1. **Session gate.** When the session object is new, run `BeginSession` before the feed:
+   `WorldViewBinder.Reset()`, `LocalMovePredictor.Reset()`, `UseServerProtocol(session.ServerProtocolVersion)`,
+   `UseServerTickRate(session.TickRate)`, then the `SessionBegan` event. The protocol and tick rate
+   are chosen per join, before the first reconcile. A change of either resets the predictor, so
+   choosing them later would throw away the first reconcile's seed. `SessionBegan` runs last, so a
+   handler that calls `SetMapGeometry` is not undone.
+2. **Input.** `InputEgress.Step` samples the input, sends it, calls `RecordInput` and
+   `NoteInputSent`. It runs before the binder tick. The input is stamped with the render tick the
+   player was looking at, and the predictor records it before the frame's reconcile replays the
+   pending inputs.
+3. **Binder feed.** `WorldViewBinder.Tick(world, userId)` reconciles on a new snapshot.
+4. **Frame advance.** `WorldViewBinder.AdvanceFrame(deltaSeconds)` calls `predictor.Advance` and
+   draws the local player at the predicted position, with Z from `Position3`. It runs last, so the
+   position drawn is this frame's prediction and not the snapshot's.
+5. **Reconnect.** The session's `Reconnected` event runs the same gate. A session is begun exactly
+   once, whether the frame check or the event sees the new session object first.
+
+The predictor passed to `WorldPresenter` must be the one the binder was built with. With two
+predictors, one records inputs and is never reconciled, and the other reconciles an empty history.
+
+The predicted position reaches the transform through `TransformSinkView` and `ITransformSink`
+(`SetPosition(id, x, y, z)`), like a remote entity. The facing and the action come from the last
+snapshot and are not predicted. The local player pays none of the interpolation delay.
+
+`SessionResetGate<TSession>` is the once-per-session-object rule. It is plain C# with no engine
+type, so any adapter can use it for the same boundary.
+
 ### Which history entry a snapshot describes: `ack_applied_tick` (0.46.1)
 
 The reconcile compares the snapshot with the predictor's own **history** -- where it thought
