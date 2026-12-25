@@ -61,7 +61,7 @@ namespace Cuvara.Netcode.Tests.Editor
 
         // ── Loading ──────────────────────────────────────────────────────────
 
-        private static string VectorDirectory()
+        internal static string VectorDirectory()
         {
 #if UNITY_EDITOR
             return GoldenVectors.Directory;
