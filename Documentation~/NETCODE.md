@@ -566,7 +566,7 @@ un-happens, which is worse than one that starts a round trip late.
 
 `WireProtocolVersion.Current` is **3** (ADR-28..31), in step with `WireProtocol.ProtocolVersion`
 (C# server) and `messages.WireProtocolVersion` (Go). **Requires `com.rpgmmo.shared-gamelogic`
-`sgl-v0.7.0` or newer** (CI tests `sgl-v0.12.0`) — `CharacterMotor`, `ProjectileLogic`,
+`sgl-v0.7.0` or newer** (CI tests `sgl-v0.14.0`) — `CharacterMotor`, `ProjectileLogic`,
 `MapGeometry`, `Vec3`, the `EntitySnapshotData` v3 constructor and `StatValueData`/`StatusEffectData`
 do not exist in 0.6.0.
 
@@ -658,7 +658,7 @@ pairing instead of letting prediction drift. Wire details: `WIRE-PROTOCOL.md` �
 - **`NetworkSettings.SglId`** (string, default empty). Set it to Shared.GameLogic's `SglIdentity.Id`
   (`sgl-v0.9.0` and later) in the application, for example
   `new NetworkSettings { SglId = SglIdentity.Id }`. The package does not read `SglIdentity` itself:
-  it is tested against `sgl-v0.12.0`, and the id that matters is the one the application was built
+  it is tested against `sgl-v0.14.0`, and the id that matters is the one the application was built
   with. **Empty means "not advertised"**: the join request is the legacy request, byte for byte. A
   game server running with `GAMESERVER_REQUIRE_SGL_ID=1` refuses such a client.
 - **Refusal.** On `sgl_version_mismatch` the connect fails with a `NetworkException` whose
@@ -2268,11 +2268,30 @@ client executes, through the entry points the runtime calls:
 | `projectile.json` | `ProjectileLogic.Spawn`, `Step`, `SweepSphere`, `SegmentCapsuleHit` | `ProjectilePredictor` |
 | `snapshot_merger.json` | `SnapshotMerger.Apply`, `Reset` | `WorldState` |
 
-Not replayed: `aoi.json` (interest management) and `hitbox_rewind.json`
-(lag-compensated hit tests). Both run on the server only; the client never
-executes those code paths. Comparison rules match the server's replays: floats
-bit-for-bit, no tolerance, and an expectation the fixture does not state is not
-asserted.
+`command_opcodes.json` is replayed for its range cases: each case is checked
+against `CustomCommandRange`, so the opcode range the client may send matches
+the server's.
+
+Not replayed, because only the server executes them:
+
+- `aoi.json` (interest management)
+- `hitbox_rewind.json` (lag-compensated hit tests)
+- the `push` kind of `command_opcodes.json` (server-to-client pushes)
+
+Not replayed yet, because the client reader is not shipped: `custom_fields.json`
+(custom entity fields). It is one fixture for the server loader and the Netcode
+client reader (ADR-36). Netcode replays its item and schema-only cases once
+`x3-netcode-reader` ships. The inventory test lists it as pending, not as
+server-only.
+
+Comparison rules match the server's replays: floats bit-for-bit, no tolerance,
+and an expectation the fixture does not state is not asserted.
+
+A golden vector inventory test lists the `GoldenVectors/*.json` files of the
+pinned Shared.GameLogic tag (`sgl-v0.14.0`). It fails when a file is neither
+replayed, nor on the server-only list, nor on the pending list above. A new
+vector file in a later `sgl-v` tag therefore needs a replay or an explicit
+server-only or pending entry before the pin moves.
 
 This file is Unity-free, so the headless project compiles it as well: the same
 cases run in EditMode and in `dotnet test`. It reads the fixtures with the
