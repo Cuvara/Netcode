@@ -191,6 +191,7 @@
     <Compile Include="../../Tests/Editor/SnapshotResolverInterningTests.cs" />
     <Compile Include="../../Tests/Editor/SnapshotSpeedTests.cs" />
     <Compile Include="../../Tests/Editor/WorldStateEntityCounterTests.cs" />
+    <Compile Include="../../Tests/Editor/WorldStateRemotePlayerCountTests.cs" />
     <Compile Include="../../Tests/Editor/RemoteInterpolationContinuityTests.cs" />
     <Compile Include="../../Tests/Editor/DeferUntilBracketedTests.cs" />
     <Compile Include="../../Tests/Editor/SnapshotFreshnessTests.cs" />
