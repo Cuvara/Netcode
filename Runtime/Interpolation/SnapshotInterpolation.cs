@@ -25,19 +25,52 @@ namespace Cuvara.Netcode.Interpolation
     public static class SnapshotInterpolation
     {
         /// <summary>
-        /// Position for the moment <paramref name="clock"/> is rendering. False when the
-        /// buffer is empty and there is nothing honest to draw.
+        /// Planar position for the moment <paramref name="clock"/> is rendering. False when the
+        /// buffer is empty and there is nothing honest to draw. Discards Z; use the overload
+        /// with <see cref="Evaluate3D{TBuffer}(in TBuffer, in InterpolationClock, in InterpolationConfig, out float, out float, out float)"/> when the height matters.
         /// </summary>
         public static bool Evaluate<TBuffer>(in TBuffer buffer, in InterpolationClock clock,
                                              in InterpolationConfig config, out float x, out float y)
             where TBuffer : struct, ISampleBuffer
         {
-            return EvaluateAt(buffer, clock.RenderTick, clock.SecondsPerTick, config, out x, out y);
+            return EvaluateAt3D(buffer, clock.RenderTick, clock.SecondsPerTick, config, out x, out y, out _);
         }
 
         /// <summary>
-        /// Position at an explicit render tick. The clock-free form, so the bracketing can
-        /// be tested at its edges without constructing a timeline to reach them.
+        /// As <see cref="Evaluate{TBuffer}(in TBuffer, in InterpolationClock, in InterpolationConfig, out float, out float)"/>,
+        /// and additionally returns the interpolated height in <paramref name="z"/>.
+        /// </summary>
+        public static bool Evaluate3D<TBuffer>(in TBuffer buffer, in InterpolationClock clock,
+                                             in InterpolationConfig config,
+                                             out float x, out float y, out float z)
+            where TBuffer : struct, ISampleBuffer
+        {
+            return EvaluateAt3D(buffer, clock.RenderTick, clock.SecondsPerTick, config, out x, out y, out z, out _);
+        }
+
+        /// <summary>
+        /// As <see cref="Evaluate{TBuffer}(in TBuffer, in InterpolationClock, in InterpolationConfig, out float, out float)"/>,
+        /// reporting whether the answer is a hold. See <see cref="EvaluateAt{TBuffer}(in TBuffer, double, double, in InterpolationConfig, out float, out float, out bool)"/>.
+        /// </summary>
+        public static bool Evaluate<TBuffer>(in TBuffer buffer, in InterpolationClock clock,
+                                             in InterpolationConfig config,
+                                             out float x, out float y, out bool holding)
+            where TBuffer : struct, ISampleBuffer
+            => EvaluateAt3D(buffer, clock.RenderTick, clock.SecondsPerTick, config, out x, out y, out _, out holding);
+
+        /// <summary>
+        /// As the hold-reporting <c>Evaluate</c> overload, and additionally returns the
+        /// interpolated height in <paramref name="z"/>.
+        /// </summary>
+        public static bool Evaluate3D<TBuffer>(in TBuffer buffer, in InterpolationClock clock,
+                                             in InterpolationConfig config,
+                                             out float x, out float y, out float z, out bool holding)
+            where TBuffer : struct, ISampleBuffer
+            => EvaluateAt3D(buffer, clock.RenderTick, clock.SecondsPerTick, config, out x, out y, out z, out holding);
+
+        /// <summary>
+        /// Planar position at an explicit render tick. The clock-free form, so the bracketing
+        /// can be tested at its edges without constructing a timeline to reach them. Discards Z.
         /// </summary>
         /// <param name="buffer">Samples, oldest first, ticks strictly increasing.</param>
         /// <param name="renderTick">Fractional server tick to render.</param>
@@ -48,6 +81,22 @@ namespace Cuvara.Netcode.Interpolation
         /// <param name="config">Tuning.</param>
         /// <param name="x">Rendered X.</param>
         /// <param name="y">Rendered Y.</param>
+        public static bool EvaluateAt<TBuffer>(in TBuffer buffer, double renderTick, double secondsPerTick,
+                                               in InterpolationConfig config, out float x, out float y)
+            where TBuffer : struct, ISampleBuffer
+            => EvaluateAt3D(buffer, renderTick, secondsPerTick, config, out x, out y, out _, out _);
+
+        /// <summary>
+        /// As <see cref="EvaluateAt{TBuffer}(in TBuffer, double, double, in InterpolationConfig, out float, out float)"/>,
+        /// and additionally returns the interpolated height in <paramref name="z"/>.
+        /// </summary>
+        /// <param name="z">Rendered Z (server Z axis); 0 when every sample in play has Z = 0.</param>
+        public static bool EvaluateAt3D<TBuffer>(in TBuffer buffer, double renderTick, double secondsPerTick,
+                                               in InterpolationConfig config,
+                                               out float x, out float y, out float z)
+            where TBuffer : struct, ISampleBuffer
+            => EvaluateAt3D(buffer, renderTick, secondsPerTick, config, out x, out y, out z, out _);
+
         /// <summary>
         /// As <see cref="EvaluateAt{TBuffer}(in TBuffer, double, double, in InterpolationConfig, out float, out float)"/>,
         /// and additionally reports whether the answer is a <b>hold</b> rather than a
@@ -66,28 +115,22 @@ namespace Cuvara.Netcode.Interpolation
                                                in InterpolationConfig config, out float x, out float y,
                                                out bool holding)
             where TBuffer : struct, ISampleBuffer
-        {
-            int n = buffer.Length;
-            holding = n > 0 && (n == 1 || renderTick <= buffer[0].Tick);
-            return EvaluateAt(buffer, renderTick, secondsPerTick, config, out x, out y);
-        }
+            => EvaluateAt3D(buffer, renderTick, secondsPerTick, config, out x, out y, out _, out holding);
 
         /// <summary>
-        /// As <see cref="Evaluate{TBuffer}(in TBuffer, in InterpolationClock, in InterpolationConfig, out float, out float)"/>,
-        /// reporting whether the answer is a hold. See the other overload's remarks.
+        /// The core: position, height and hold flag at an explicit render tick. Every other
+        /// <c>Evaluate</c>/<c>EvaluateAt</c> overload forwards here, so X, Y and Z are always
+        /// produced by the same branch of the same code.
         /// </summary>
-        public static bool Evaluate<TBuffer>(in TBuffer buffer, in InterpolationClock clock,
-                                             in InterpolationConfig config,
-                                             out float x, out float y, out bool holding)
-            where TBuffer : struct, ISampleBuffer
-            => EvaluateAt(buffer, clock.RenderTick, clock.SecondsPerTick, config, out x, out y, out holding);
-
-        public static bool EvaluateAt<TBuffer>(in TBuffer buffer, double renderTick, double secondsPerTick,
-                                               in InterpolationConfig config, out float x, out float y)
+        public static bool EvaluateAt3D<TBuffer>(in TBuffer buffer, double renderTick, double secondsPerTick,
+                                               in InterpolationConfig config,
+                                               out float x, out float y, out float z, out bool holding)
             where TBuffer : struct, ISampleBuffer
         {
             x = 0f;
             y = 0f;
+            z = 0f;
+            holding = false;
 
             int count = buffer.Length;
             if (count <= 0)
@@ -104,13 +147,15 @@ namespace Cuvara.Netcode.Interpolation
                 // has no history to have come from.
                 x = oldest.X;
                 y = oldest.Y;
+                z = oldest.Z;
+                holding = true;
                 return true;
             }
 
             var newest = buffer[count - 1];
             if (renderTick >= newest.Tick)
             {
-                ExtrapolatePastNewest(buffer, count, renderTick, secondsPerTick, config, out x, out y);
+                ExtrapolatePastNewest(buffer, count, renderTick, secondsPerTick, config, out x, out y, out z);
                 return true;
             }
 
@@ -132,12 +177,14 @@ namespace Cuvara.Netcode.Interpolation
                 {
                     x = to.X;
                     y = to.Y;
+                    z = to.Z;
                     return true;
                 }
 
                 double f = (renderTick - from.Tick) / span;
                 x = (float)(from.X + (to.X - from.X) * f);
                 y = (float)(from.Y + (to.Y - from.Y) * f);
+                z = (float)(from.Z + (to.Z - from.Z) * f);
                 return true;
             }
 
@@ -146,6 +193,7 @@ namespace Cuvara.Netcode.Interpolation
             // the most recent thing the server actually said.
             x = newest.X;
             y = newest.Y;
+            z = newest.Z;
             return true;
         }
 
@@ -182,12 +230,13 @@ namespace Cuvara.Netcode.Interpolation
         /// </remarks>
         private static void ExtrapolatePastNewest<TBuffer>(in TBuffer buffer, int count, double renderTick,
                                                            double secondsPerTick, in InterpolationConfig config,
-                                                           out float x, out float y)
+                                                           out float x, out float y, out float z)
             where TBuffer : struct, ISampleBuffer
         {
             var newest = buffer[count - 1];
             x = newest.X;
             y = newest.Y;
+            z = newest.Z;
 
             if (config.MaxExtrapolation <= 0.0 || secondsPerTick <= 0.0 || count < 2)
             {
@@ -209,6 +258,11 @@ namespace Cuvara.Netcode.Interpolation
 
             if (config.MaxExtrapolationSpeed > 0.0)
             {
+                // Planar speed only: Z is deliberately left out. A jump or a fall is vertical
+                // motion the server legitimately produces at speeds well above the walking
+                // speed this guard is tuned for, and counting it would switch X/Y
+                // extrapolation off for every airborne entity. The guard exists to spot a
+                // planar teleport; when it fires, Z is held with X and Y like any other axis.
                 double dx = newest.X - previous.X;
                 double dy = newest.Y - previous.Y;
                 double speed = Math.Sqrt((dx * dx) + (dy * dy)) / (span * secondsPerTick);
@@ -245,6 +299,7 @@ namespace Cuvara.Netcode.Interpolation
             double f = carried / span;
             x = (float)(newest.X + (newest.X - previous.X) * f);
             y = (float)(newest.Y + (newest.Y - previous.Y) * f);
+            z = (float)(newest.Z + (newest.Z - previous.Z) * f);
         }
     }
 }
