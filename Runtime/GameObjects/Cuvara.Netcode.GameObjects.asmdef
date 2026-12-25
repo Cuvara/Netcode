@@ -2,7 +2,8 @@
     "name": "Cuvara.Netcode.GameObjects",
     "rootNamespace": "Cuvara.Netcode.GameObjects",
     "references": [
-        "Cuvara.Netcode.Runtime"
+        "Cuvara.Netcode.Runtime",
+        "Shared.GameLogic"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
