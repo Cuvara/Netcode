@@ -360,6 +360,91 @@ namespace Cuvara.Netcode.GameObjects.Projectiles.Tests.Editor
             Assert.That(_pool.ActiveCount, Is.Zero, "both views were released before any handler ran");
         }
 
+        [Test]
+        public void AThrowingEndedHandler_SubscribedFirst_DoesNotSkipLaterSubscribers()
+        {
+            // Expected: the thrower is first in the list; the recording handler after it still gets
+            // the end, and the exception is logged once.
+            _views.Ended -= _ended.Add;
+            _views.Ended += _ => throw new System.InvalidOperationException("first boom");
+            _views.Ended += _ended.Add;
+            uint seq = Fire();
+            _views.Sync();
+
+            _predictor.TryHandOver(seq, "proj_1");
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("first boom"));
+            Assert.DoesNotThrow(() => _views.Sync());
+
+            Assert.That(_ended.Count, Is.EqualTo(1), "the second subscriber still ran");
+            Assert.That(_ended[0].SpawnSeq, Is.EqualTo(seq));
+            Assert.That(_ended[0].Reason, Is.EqualTo(PredictedProjectileEndReason.HandedOver));
+            Assert.That(_pool.ActiveCount, Is.Zero);
+        }
+
+        [Test]
+        public void AnEndedHandler_CanBeRemoved_AndStopsReceiving()
+        {
+            var extra = new List<PredictedProjectileEnd>();
+            System.Action<PredictedProjectileEnd> handler = extra.Add;
+            _views.Ended += handler;
+            _views.Ended -= handler;
+            uint seq = Fire();
+            _views.Sync();
+
+            _predictor.TryHandOver(seq, "proj_1");
+            _views.Sync();
+
+            Assert.That(extra, Is.Empty);
+            Assert.That(_ended.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AnEndedHandlerThatDisposes_DuringSync_DoesNotThrow_AndReleasesTheRest()
+        {
+            // Expected: two shots end in one Sync. The first end reaches the recorder, then the
+            // handler disposes; the second shot's view is released silently and Sync returns.
+            _views.Ended += _ => _views.Dispose();
+            uint a = Fire();
+            uint b = Fire();
+            _views.Sync();
+            _predictor.TryHandOver(a, "proj_a");
+            _predictor.TryHandOver(b, "proj_b");
+
+            Assert.DoesNotThrow(() => _views.Sync());
+
+            Assert.That(_views.IsDisposed, Is.True);
+            Assert.That(_ended.Count, Is.EqualTo(1), "no end event after the dispose");
+            Assert.That(_views.LiveCount, Is.Zero);
+            Assert.That(_pool.ActiveCount, Is.Zero);
+            Assert.That(_pool.PooledCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AnEndedHandlerThatClears_DuringSync_EndsTheRestOnceWithReset()
+        {
+            bool cleared = false;
+            _views.Ended += _ =>
+            {
+                if (cleared) return;
+                cleared = true;
+                _views.Clear();
+            };
+            uint a = Fire();
+            uint b = Fire();
+            _views.Sync();
+            _predictor.TryHandOver(a, "proj_a");
+            _predictor.TryHandOver(b, "proj_b");
+
+            Assert.DoesNotThrow(() => _views.Sync());
+
+            Assert.That(_ended.Count, Is.EqualTo(2));
+            Assert.That(_ended.FindAll(e => e.SpawnSeq == a).Count, Is.EqualTo(1));
+            Assert.That(_ended.FindAll(e => e.SpawnSeq == b).Count, Is.EqualTo(1));
+            Assert.That(_ended.FindAll(e => e.Reason == PredictedProjectileEndReason.Reset).Count, Is.EqualTo(1));
+            Assert.That(_views.LiveCount, Is.Zero);
+            Assert.That(_pool.ActiveCount, Is.Zero);
+        }
+
         // ---- Dispose -------------------------------------------------------------------
 
         [Test]

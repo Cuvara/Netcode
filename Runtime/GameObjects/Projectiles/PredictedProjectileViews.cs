@@ -62,6 +62,7 @@ namespace Cuvara.Netcode.GameObjects.Projectiles
         // The prediction being reported by the tracker callback that is running. Sync sets it
         // before each Hold, so the callbacks read it without a lookup.
         private PredictedProjectile _current;
+        private Action<PredictedProjectileEnd>[] _endedHandlers = Array.Empty<Action<PredictedProjectileEnd>>();
         private bool _raiseEnded = true;
         private bool _disposed;
 
@@ -89,10 +90,48 @@ namespace Cuvara.Netcode.GameObjects.Projectiles
         }
 
         /// <summary>
-        /// Raised after a prediction's view went back to the pool. A handler that throws is logged
-        /// and skipped; it does not reach the frame loop that calls <see cref="Sync"/>.
+        /// Raised after a prediction's view went back to the pool. Each subscriber is called on its
+        /// own: a handler that throws is logged and skipped, later subscribers still run, and the
+        /// exception does not reach the frame loop that calls <see cref="Sync"/>.
         /// </summary>
-        public event Action<PredictedProjectileEnd> Ended;
+        /// <remarks>
+        /// A handler may call <see cref="Clear"/> or <see cref="Dispose"/>. The remaining views
+        /// then end (Clear: with <see cref="PredictedProjectileEndReason.Reset"/>; Dispose: with no
+        /// event) and the interrupted <see cref="Sync"/> returns normally. A handler added or
+        /// removed while an end is being raised takes effect from the next end.
+        /// </remarks>
+        public event Action<PredictedProjectileEnd> Ended
+        {
+            add
+            {
+                if (value == null) return;
+
+                var invocations = value.GetInvocationList();
+                var next = new Action<PredictedProjectileEnd>[_endedHandlers.Length + invocations.Length];
+                Array.Copy(_endedHandlers, next, _endedHandlers.Length);
+                for (int i = 0; i < invocations.Length; i++)
+                {
+                    next[_endedHandlers.Length + i] = (Action<PredictedProjectileEnd>)invocations[i];
+                }
+
+                _endedHandlers = next;
+            }
+            remove
+            {
+                if (value == null) return;
+
+                foreach (var invocation in value.GetInvocationList())
+                {
+                    int at = Array.LastIndexOf(_endedHandlers, (Action<PredictedProjectileEnd>)invocation);
+                    if (at < 0) continue;
+
+                    var next = new Action<PredictedProjectileEnd>[_endedHandlers.Length - 1];
+                    Array.Copy(_endedHandlers, 0, next, 0, at);
+                    Array.Copy(_endedHandlers, at + 1, next, at, next.Length - at);
+                    _endedHandlers = next;
+                }
+            }
+        }
 
         /// <summary>The prefab key views are acquired with.</summary>
         public ViewPrefabKey Key => _key;
@@ -111,7 +150,10 @@ namespace Cuvara.Netcode.GameObjects.Projectiles
         /// pool's <c>MaxPoolSize</c>), so shots up to that many in flight make no
         /// <c>Object.Instantiate</c>.
         /// </summary>
-        /// <returns>Views created; 0 when the pool already holds enough or the key does not resolve.</returns>
+        /// <returns>Views created; 0 when the pool already holds enough or the key does not resolve,
+        /// or when this object is disposed.</returns>
+        /// <exception cref="ObjectDisposedException">The pool is disposed while this object is not.
+        /// Dispose this object before the pool.</exception>
         public int Prewarm(int count) => _disposed ? 0 : _pool.Prewarm(_key, count);
 
         /// <summary>The view drawing <paramref name="spawnSeq"/>; false when it has none.</summary>
@@ -131,6 +173,8 @@ namespace Cuvara.Netcode.GameObjects.Projectiles
         /// Positions one view per held prediction and ends the rest. Call once per frame, after the
         /// predictor advanced and snapshots were applied. A no-op after <see cref="Dispose"/>.
         /// </summary>
+        /// <exception cref="ObjectDisposedException">The pool is disposed while this object is not
+        /// and a new prediction needs a view. Dispose this object before the pool.</exception>
         public void Sync()
         {
             if (_disposed) return;
@@ -149,7 +193,10 @@ namespace Cuvara.Netcode.GameObjects.Projectiles
 
         /// <summary>
         /// Ends every view now with <see cref="PredictedProjectileEndReason.Reset"/> (session
-        /// boundary), raising <see cref="Ended"/> for each. The object stays usable.
+        /// boundary), raising <see cref="Ended"/> for each. The object stays usable. Call it
+        /// together with <see cref="ProjectilePredictor.Reset"/>: the predictor restarts
+        /// <c>spawn_seq</c> at 1, so a new shot fired before the next <see cref="Sync"/> would
+        /// otherwise be read as an update of the old view with the same sequence.
         /// </summary>
         public void Clear()
         {
@@ -209,17 +256,23 @@ namespace Cuvara.Netcode.GameObjects.Projectiles
 
             if (!_raiseEnded) return;
 
-            var handler = Ended;
-            if (handler == null) return;
+            // The array is replaced, never edited, on add / remove, so this snapshot stays valid
+            // while a handler subscribes or unsubscribes. Raising allocates nothing.
+            var handlers = _endedHandlers;
+            if (handlers.Length == 0) return;
 
-            try
+            var end = new PredictedProjectileEnd(
+                spawnSeq, reason, entityId, hadView ? live.LastPosition : default, hadView);
+            for (int i = 0; i < handlers.Length; i++)
             {
-                handler(new PredictedProjectileEnd(
-                    spawnSeq, reason, entityId, hadView ? live.LastPosition : default, hadView));
-            }
-            catch (Exception ex)
-            {
-                Debug.LogException(ex);
+                try
+                {
+                    handlers[i](end);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogException(ex);
+                }
             }
         }
 

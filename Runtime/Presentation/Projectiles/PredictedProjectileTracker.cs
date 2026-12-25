@@ -115,22 +115,38 @@ namespace Cuvara.Netcode.Presentation.Projectiles
             return true;
         }
 
-        /// <summary>Ends every tracked prediction that was not held this frame.</summary>
+        /// <summary>
+        /// Ends every tracked prediction that was not held this frame. Reentrancy-safe: see
+        /// <see cref="Clear"/>.
+        /// </summary>
         public void EndFrame()
         {
             // Backwards, so a swap-remove never moves an unvisited entry into a visited slot.
+            // _count is re-read each step: a nested Clear / EndFrame from OnEnd may have shrunk it.
             for (int i = _count - 1; i >= 0; i--)
             {
+                if (i >= _count) continue;
                 if (_entries[i].Held) continue;
                 EndAt(i, _entries[i].Reason, _entries[i].EntityId);
             }
         }
 
-        /// <summary>Ends every tracked prediction with <see cref="PredictedProjectileEndReason.Reset"/>.</summary>
+        /// <summary>
+        /// Ends every tracked prediction with <see cref="PredictedProjectileEndReason.Reset"/>.
+        /// </summary>
+        /// <remarks>
+        /// Reentrancy rule: <see cref="IPredictedProjectileSink.OnEnd"/> may call
+        /// <see cref="Clear"/> or <see cref="EndFrame"/>. An entry is removed from the tracker
+        /// before its <c>OnEnd</c> runs, and the loops re-check the live count each step, so a
+        /// nested call ends the remaining entries and the outer call then skips them: every
+        /// sequence ends exactly once and no slot is read after it was freed. Hold, Mark and
+        /// BeginFrame from <c>OnEnd</c> are not supported.
+        /// </remarks>
         public void Clear()
         {
             for (int i = _count - 1; i >= 0; i--)
             {
+                if (i >= _count) continue;
                 EndAt(i, PredictedProjectileEndReason.Reset, null);
             }
         }

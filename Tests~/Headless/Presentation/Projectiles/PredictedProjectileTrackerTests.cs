@@ -212,6 +212,78 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation.Projectiles
             Assert.That(sink.Updates, Is.EqualTo(100));
         }
 
+        private sealed class ClearingSink : IPredictedProjectileSink
+        {
+            public PredictedProjectileTracker Tracker;
+            public bool ClearOnEnd;
+            public bool EndFrameOnEnd;
+            public readonly List<uint> Ended = new List<uint>();
+
+            public void OnBegin(uint spawnSeq) { }
+            public void OnUpdate(uint spawnSeq) { }
+            public void OnEnd(uint spawnSeq, PredictedProjectileEndReason reason, string entityId)
+            {
+                Ended.Add(spawnSeq);
+                if (ClearOnEnd) Tracker.Clear();
+                if (EndFrameOnEnd) Tracker.EndFrame();
+            }
+        }
+
+        [Test]
+        public void ClearCalledFromOnEnd_DuringEndFrame_EndsEachSeqExactlyOnce()
+        {
+            // Expected: seqs 1,2,3 dropped; the first OnEnd calls Clear, which ends the other two;
+            // the outer EndFrame then finds nothing left. No exception, three ends, empty tracker.
+            var sink = new ClearingSink();
+            var t = new PredictedProjectileTracker(sink);
+            sink.Tracker = t;
+            Frame(t, 1, 2, 3);
+            sink.ClearOnEnd = true;
+
+            t.BeginFrame();
+            Assert.DoesNotThrow(() => t.EndFrame());
+
+            Assert.That(sink.Ended, Is.EquivalentTo(new uint[] { 1, 2, 3 }));
+            Assert.That(sink.Ended.Count, Is.EqualTo(3));
+            Assert.That(t.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ClearCalledFromOnEnd_DuringClear_EndsEachSeqExactlyOnce()
+        {
+            var sink = new ClearingSink();
+            var t = new PredictedProjectileTracker(sink);
+            sink.Tracker = t;
+            Frame(t, 1, 2, 3, 4);
+            sink.ClearOnEnd = true;
+
+            Assert.DoesNotThrow(() => t.Clear());
+
+            Assert.That(sink.Ended, Is.EquivalentTo(new uint[] { 1, 2, 3, 4 }));
+            Assert.That(sink.Ended.Count, Is.EqualTo(4));
+            Assert.That(t.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void EndFrameCalledFromOnEnd_DuringEndFrame_EndsEachSeqExactlyOnce()
+        {
+            // Seq 4 stays held; 1,2,3 drop. The nested EndFrame ends the remaining dropped ones.
+            var sink = new ClearingSink();
+            var t = new PredictedProjectileTracker(sink);
+            sink.Tracker = t;
+            Frame(t, 1, 2, 3, 4);
+            sink.EndFrameOnEnd = true;
+
+            t.BeginFrame();
+            t.Hold(4);
+            Assert.DoesNotThrow(() => t.EndFrame());
+
+            Assert.That(sink.Ended, Is.EquivalentTo(new uint[] { 1, 2, 3 }));
+            Assert.That(sink.Ended.Count, Is.EqualTo(3));
+            Assert.That(t.IsTracked(4), Is.True);
+            Assert.That(t.Count, Is.EqualTo(1));
+        }
+
         private sealed class CountingSink : IPredictedProjectileSink
         {
             public int Calls;
