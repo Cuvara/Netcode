@@ -1,0 +1,27 @@
+{
+    "name": "Cuvara.Netcode.Social.Nakama.Tests.Editor",
+    "rootNamespace": "Cuvara.Netcode.Social.Nakama.Tests.Editor",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Cuvara.Netcode.Social",
+        "Cuvara.Netcode.Social.Nakama.Core",
+        "Cuvara.Netcode.Runtime",
+        "UniTask"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

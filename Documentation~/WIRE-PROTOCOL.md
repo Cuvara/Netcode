@@ -171,6 +171,53 @@ field is omitted when zero, so a peer using none of them produces version 2 byte
 See `NETCODE.md` → "Wire protocol version 3" for the client API and `PREDICTION.md` → "3D
 movement" for prediction.
 
+## SGL content id (Netcode 0.53.0)
+
+Two builds that speak the same wire protocol version can still run different shared game logic
+(`Shared.GameLogic`), so the client predicts movement and combat the server never applies. The join
+handshake therefore carries the content id (`SglIdentity.Id`, format `sgl1-sha256:<64 hex>`):
+
+| Message | Field | Number | JSON name |
+|---|---|---|---|
+| `JoinTokenRequest` | `sgl_id` | 3 | `sgl_id` |
+| `JoinTokenResponse` | `sgl_id` | 7 | `sgl_id` |
+
+- The request field is the id the client was built against. Empty means "not advertised": proto3
+  elides it and the JSON key is omitted, so the request is byte-identical to a pre-0.53.0 one.
+- The response field is the game server's own id. It is echoed on success and on every refusal.
+  Empty means an old server that does not advertise one, so the client's id was never checked.
+- A server that finds a different id (or none, when it runs with `GAMESERVER_REQUIRE_SGL_ID=1`)
+  answers `JoinTokenResponse{ ok: false, error: "sgl_version_mismatch", sgl_id: <server id> }`.
+  This refusal comes from the game server's join reply, never as a `KICK`. From 0.54.0 the gateway
+  also refuses at `enter_world` (see the next section). It is permanent: the client needs a different build, so it is never retried.
+- The change is additive. `WireProtocolVersion.Current` stays 3 and `MinimumServerVersion` stays 2.
+  `Runtime/Protocol/Generated/Wire.cs` is the server's generated file, byte for byte.
+
+## SGL compatibility at the gateway (Netcode 0.54.0)
+
+The gateway now checks the build at `enter_world`, before the game server hop. The request carries
+the client's id and engine contract; a refusal carries the server's values:
+
+| Message | Field | Number | JSON name |
+|---|---|---|---|
+| `EnterWorldRequest` | `sgl_id` | 4 | `sgl_id` |
+| `EnterWorldRequest` | `engine_contract` | 5 | `engine_contract` |
+| `EnterWorldResponse` | `server_sgl_id` | 7 | `server_sgl_id` |
+| `EnterWorldResponse` | `server_engine_contract` | 8 | `server_engine_contract` |
+
+- `engine_contract` is a `MAJOR.MINOR` string (`SglIdentity.EngineContract`). All four fields are
+  omitted when empty, in proto3 and in JSON, so a client that sets neither sends the 0.53.0 request
+  byte for byte.
+- **Rule.** `sgl_id` values must be equal. Engine contracts are compatible when the MAJOR parts are
+  equal and the server MINOR is greater than or equal to the client MINOR. An empty value on either
+  side is admitted, unless the gateway runs with `--require-sgl-id`.
+- **Refusal.** `EnterWorldResponse{ error: "sgl_version_mismatch", server_sgl_id: <id> }` or
+  `EnterWorldResponse{ error: "engine_contract_mismatch", server_engine_contract: <contract> }`. The
+  refusal comes from the gateway at `enter_world`, not as a `KICK`. It is permanent and never retried.
+  The 0.53.0 check in the game server's join reply stays as the second line.
+- `WireProtocolVersion.Current` stays 3 and `MinimumServerVersion` stays 2.
+  `Runtime/Protocol/Generated/Wire.cs` is the server's generated file, byte for byte.
+
 ## Kick reasons
 
 `KICK` messages carry a `reason` string:

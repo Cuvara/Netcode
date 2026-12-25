@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Cuvara.Netcode.Client;
@@ -24,6 +25,11 @@ namespace Samples.NetcodeE2E
     {
         [Header("Nakama")]
         [SerializeField] private string deviceId = "unity-e2e-device-0001";
+        [SerializeField] private string nakamaScheme = "http";
+        [SerializeField] private string nakamaHost = "127.0.0.1";
+        [SerializeField] private int nakamaPort = 7350;
+        [Tooltip("Nakama socket server key. Never logged.")]
+        [SerializeField] private string nakamaServerKey = "defaultkey";
         [Header("Transport security")]
         [Tooltip("Run the sealed-session handshake on the GAMEPLAY hop (not the gateway hop) " +
                  "and encrypt every frame after it. MUST match the game server's " +
@@ -32,7 +38,16 @@ namespace Samples.NetcodeE2E
                  "On here with the server off times out naming the cause; off here with the " +
                  "server on has the join accepted and the connection then closed.")]
         [SerializeField] private bool requireSealedSession;
-
+        [Tooltip("Dial the gateway over TLS (NetworkSettings.GatewayUseTls). MUST match the " +
+                 "gateway's TLS setting.")]
+        [SerializeField] private bool gatewayUseTls;
+        [Tooltip("Path of a PEM file with the one certificate to trust, read once at start. " +
+                 "Pins the gateway hop (TlsOptions.FromPem) and Nakama https. Empty means " +
+                 "platform validation.")]
+        [SerializeField] private string gatewayTlsCertificatePemPath = "";
+        [Tooltip("Name to validate the gateway certificate against and send as SNI " +
+                 "(NetworkSettings.GatewayTlsTargetHost). Empty means the gateway host.")]
+        [SerializeField] private string gatewayTlsTargetHost = "";
 
         [Header("Gateway")]
         [SerializeField] private string gatewayHost = "127.0.0.1";
@@ -100,6 +115,44 @@ namespace Samples.NetcodeE2E
 
         private NetworkClient _client;
 
+        private byte[] _pinnedCertificate;
+
+        /// <summary>Reads the optional PEM pin once. Throws if the file or PEM is bad.</summary>
+        private void LoadPinnedCertificate()
+        {
+            _pinnedCertificate = string.IsNullOrEmpty(gatewayTlsCertificatePemPath)
+                ? null
+                : TlsOptions.FromPem(File.ReadAllText(gatewayTlsCertificatePemPath));
+        }
+
+        private SampleNakamaAuth NewAuth() =>
+            new SampleNakamaAuth(
+                nakamaScheme, nakamaHost, nakamaPort, nakamaServerKey, _pinnedCertificate);
+
+        private NetworkSettings NewSettings() =>
+            new NetworkSettings
+            {
+                GatewayHost = gatewayHost,
+                GatewayPort = gatewayPort,
+                RequireSealedSession = requireSealedSession,
+                GatewayUseTls = gatewayUseTls,
+                GatewayTlsPinnedCertificate = _pinnedCertificate,
+                GatewayTlsTargetHost = gatewayTlsTargetHost ?? string.Empty,
+            };
+
+        /// <summary>
+        /// Builds the transport factory with the gateway TLS options the settings describe.
+        /// Without them the factory refuses <c>TransportKind.TcpTls</c> by design. An unset or
+        /// empty <c>CUVARA_TRANSPORT_KEY</c> maps to null (plaintext KCP datagrams, the dev
+        /// default), the same as the factory's own default.
+        /// </summary>
+        private static DefaultTransportFactory NewTransportFactory(NetworkSettings settings)
+        {
+            var key = System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY");
+            return new DefaultTransportFactory(
+                string.IsNullOrWhiteSpace(key) ? null : key, settings.BuildGatewayTlsOptions());
+        }
+
         /// <summary>A fresh codec per connection — the encoding is latched per socket.</summary>
         private IWireCodec NewCodec() =>
             encoding == WireEncoding.Protobuf
@@ -141,18 +194,21 @@ namespace Samples.NetcodeE2E
         private async UniTask RunFlowAsync(CancellationToken ct)
         {
             // ---------- A3: Nakama device auth, from the client ----------
-            // Package-local auth over plain HTTP: no Nakama SDK, nothing outside this
-            // package, so the sample compiles for an external consumer.
-            Debug.Log($"[E2E] A3 — Nakama at http://127.0.0.1:7350 serverKey='defaultkey', " +
+            // Package-local auth over HTTP(S), with a pinned certificate when TLS is
+            // used: no Nakama SDK, nothing outside this package, so the sample
+            // compiles for an external consumer.
+            LoadPinnedCertificate();
+            Debug.Log($"[E2E] A3 — Nakama at {nakamaScheme}://{nakamaHost}:{nakamaPort}, " +
+                      $"gatewayTls={gatewayUseTls} pinned={_pinnedCertificate != null}, " +
                       $"deviceId='{deviceId}'");
 
-            var auth1 = new SampleNakamaAuth();
+            var auth1 = NewAuth();
             var gatewayJwt1 = await auth1.GetGatewayTokenAsync(deviceId, ct);
             NakamaUserId1 = auth1.UserId;
             Debug.Log($"[E2E] A3.1 first device auth OK — user_id={auth1.UserId}");
 
             // Re-auth with the SAME device id must return the SAME user id.
-            var auth2 = new SampleNakamaAuth();
+            var auth2 = NewAuth();
             await auth2.GetGatewayTokenAsync(deviceId, ct);
             NakamaUserId2 = auth2.UserId;
             SameUserOnReAuth = auth1.UserId == auth2.UserId;
@@ -182,9 +238,9 @@ namespace Samples.NetcodeE2E
             EncodingUsed = encoding.ToString();
             Debug.Log($"[E2E] wire encoding = {EncodingUsed}");
 
-            var netSettings = new NetworkSettings { GatewayHost = gatewayHost, GatewayPort = gatewayPort, RequireSealedSession = requireSealedSession };
+            var netSettings = NewSettings();
             _client = new NetworkClient(
-                netSettings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog());
+                netSettings, NewTransportFactory(netSettings), NewCodec(), new UnityNetLog());
             _client.SnapshotReceived += OnSnapshot;
             _client.SessionClosed += info => Debug.Log($"[E2E] session closed: {info}");
             _client.GatewayClosed += info => Debug.Log($"[E2E] gateway closed: {info}");
@@ -228,7 +284,7 @@ namespace Samples.NetcodeE2E
 
             _client.Dispose();
             _client = new NetworkClient(
-                netSettings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog());
+                netSettings, NewTransportFactory(netSettings), NewCodec(), new UnityNetLog());
             _client.SnapshotReceived += OnReconnectSnapshot;
 
             // A fresh gateway token, exactly as a real client would on resume.
@@ -278,9 +334,9 @@ namespace Samples.NetcodeE2E
         /// </summary>
         private async UniTask CaptureAssignmentAsync(string jwt, CancellationToken ct)
         {
-            var settings = new NetworkSettings { GatewayHost = gatewayHost, GatewayPort = gatewayPort, RequireSealedSession = requireSealedSession };
+            var settings = NewSettings();
             using (var probe = new GatewayClient(
-                settings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog()))
+                settings, NewTransportFactory(settings), NewCodec(), new UnityNetLog()))
             {
                 await probe.AuthenticateAsync(jwt, ct);
                 Debug.Log($"[E2E] B4 auth_resp ok, user_id='{probe.UserId}'");
@@ -304,9 +360,9 @@ namespace Samples.NetcodeE2E
         /// </summary>
         private async UniTask<string> TryGatewayAuthAsync(string jwt, CancellationToken ct)
         {
-            var settings = new NetworkSettings { GatewayHost = gatewayHost, GatewayPort = gatewayPort, RequireSealedSession = requireSealedSession };
+            var settings = NewSettings();
             using (var probe = new GatewayClient(
-                settings, new DefaultTransportFactory(System.Environment.GetEnvironmentVariable("CUVARA_TRANSPORT_KEY")), NewCodec(), new UnityNetLog()))
+                settings, NewTransportFactory(settings), NewCodec(), new UnityNetLog()))
             {
                 try
                 {

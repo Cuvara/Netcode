@@ -187,6 +187,10 @@ namespace Cuvara.Netcode.Codec
                         // Empty is elided by proto3, so a default-character entry is the SAME
                         // bytes a pre-slot client produced (ADR-31).
                         CharacterId = m.CharacterId ?? string.Empty,
+                        // Fields 4 and 5. proto3 elides an empty string, so a client that
+                        // advertises neither costs no bytes and an old gateway never sees them.
+                        SglId = m.SglId ?? string.Empty,
+                        EngineContract = m.EngineContract ?? string.Empty,
                     }.ToByteArray();
 
                 case Msg.SealedClientHello m:
@@ -204,6 +208,9 @@ namespace Cuvara.Netcode.Codec
                     {
                         Token = m.Token ?? string.Empty,
                         ProtocolVersion = m.ProtocolVersion,
+                        // proto3 elides an empty string, so an unset id costs no bytes and
+                        // an old server simply never sees field 3.
+                        SglId = m.SglId ?? string.Empty,
                     }.ToByteArray();
 
                 case Msg.InputMessage m:
@@ -291,6 +298,8 @@ namespace Cuvara.Netcode.Codec
                             Transport = m.Transport,
                             Error = m.Error,
                             ServerPublicKey = m.ServerPublicKey.ToByteArray(),
+                            ServerSglId = m.ServerSglId,
+                            ServerEngineContract = m.ServerEngineContract,
                         };
                     }
 
@@ -305,6 +314,7 @@ namespace Cuvara.Netcode.Codec
                             TickRate = m.TickRate,
                             ProtocolVersion = m.ProtocolVersion,
                             CharacterId = m.CharacterId,
+                            SglId = m.SglId,
                         };
                     }
 
@@ -438,7 +448,8 @@ namespace Cuvara.Netcode.Codec
 
         /// <summary>
         /// Copies one wire entity onto a decoded one. Every field is written on every call
-        /// — unconditionally, with no "leave it alone when the wire omitted it" branch —
+        /// — unconditionally, with no "leave it alone when the wire omitted it" branch;
+        /// speed is the one that carries presence, as NaN —
         /// because a pooled instance still carries the previous snapshot's values, and a
         /// field left unwritten would read as this tick's state while describing an entity
         /// that may not even be the same one.
@@ -454,7 +465,8 @@ namespace Cuvara.Netcode.Codec
             target.Hp = e.Hp;
             target.MaxHp = e.MaxHp;
             target.Handle = e.Handle;
-            target.Speed = e.Speed;
+            // Presence is carried as NaN, and bit 0x0020 governs on a partial.
+            target.Speed = Msg.EntitySnapshot.DecodeSpeed(e.HasSpeed, e.Speed, e.ChangedFields);
             // Both carried raw: their "zero means not sent" contract lives in the
             // encoding itself (facing is biased so no real angle is zero, action
             // reserves zero), not in a translation here. Applying a fallback at

@@ -34,6 +34,10 @@ namespace Cuvara.Netcode.Client
 
         private WireConnection _connection;
         private bool _awaitingKeyframe;
+        private long _keyframeRequestedAtMs;
+        private long _resyncRequests;
+        private long _unresolvedSnapshots;
+        private long _snapshotsReceived;
 
         public GameSessionClient(NetworkSettings settings, ITransportFactory transports, IWireCodec codec, INetLog log)
         {
@@ -94,6 +98,20 @@ namespace Cuvara.Netcode.Client
         public uint ServerProtocolVersion { get; private set; }
 
         /// <summary>
+        /// The Shared.GameLogic content id the game server echoed on the last successful join
+        /// (<c>JoinTokenResponse.SglId</c>). Empty means an old server that does not advertise
+        /// one, so the id this client sent (<see cref="NetworkSettings.SglId"/>) was never
+        /// checked.
+        /// </summary>
+        /// <remarks>
+        /// A server that admits a client whose id differs from its own (one that only warns)
+        /// is logged, never refused here: the server owns that decision. A refusal never
+        /// reaches this property; it surfaces as a <see cref="NetworkException"/> with
+        /// <see cref="NetworkException.IsSglVersionMismatch"/> set.
+        /// </remarks>
+        public string ServerSglId { get; private set; } = string.Empty;
+
+        /// <summary>
         /// The character this connection plays, as the game server echoed it from the join
         /// token's <c>cid</c> claim (ADR-31). Empty from a server predating character slots, and
         /// for the account's default character on one that does not echo it.
@@ -146,6 +164,33 @@ namespace Cuvara.Netcode.Client
         /// <summary>Frames decoded off the wire, of every type. Diagnostics only.</summary>
         public long FramesReceived => _connection?.FramesReceived ?? 0L;
 
+        /// <summary>Frame body bytes read since the join (see <see cref="WireConnection.BytesReceived"/>). 0 before a join.</summary>
+        public long BytesReceived => _connection?.BytesReceived ?? 0L;
+
+        /// <summary>Frames written to the transport since the join. 0 before a join.</summary>
+        public long FramesSent => _connection?.FramesSent ?? 0L;
+
+        /// <summary>Frame body bytes written since the join. 0 before a join.</summary>
+        public long BytesSent => _connection?.BytesSent ?? 0L;
+
+        /// <summary>Outbound frames discarded because the send queue was full. 0 before a join.</summary>
+        public long SendQueueDrops => _connection?.SendQueueDrops ?? 0L;
+
+        /// <summary>Resync (keyframe) requests actually sent, including timeout retries. Calls dropped while one is outstanding are not counted.</summary>
+        public long ResyncRequests => Interlocked.Read(ref _resyncRequests);
+
+        /// <summary>Snapshots discarded because they referenced an entity handle this client holds no binding for.</summary>
+        public long UnresolvedSnapshots => Interlocked.Read(ref _unresolvedSnapshots);
+
+        /// <summary>Snapshots that resolved and were raised through <see cref="SnapshotReceived"/>.</summary>
+        public long SnapshotsReceived => Interlocked.Read(ref _snapshotsReceived);
+
+        /// <summary>
+        /// The gameplay KCP transport of this session, or null before a join. Found through any
+        /// <see cref="ITransportDecorator"/> wrapping it, so a test wrapper does not hide it.
+        /// </summary>
+        public KcpTransport Kcp => TransportDecorators.Unwrap<KcpTransport>(_transport);
+
         public bool IsConnected => _connection != null && _connection.IsRunning;
 
         /// <summary>
@@ -153,13 +198,13 @@ namespace Cuvara.Netcode.Client
         /// or zero on any other transport. Sampled per frame, the difference is the datagrams read
         /// that frame. Diagnostics, for the test lab.
         /// </summary>
-        public long TransportDatagramsRead => (_transport as KcpTransport)?.DatagramsRead ?? 0L;
+        public long TransportDatagramsRead => Kcp?.DatagramsRead ?? 0L;
 
         /// <summary>Wakes of the gameplay transport's receive loop (<see cref="KcpTransport.ReceiveWakeups"/>).</summary>
-        public long TransportReceiveWakeups => (_transport as KcpTransport)?.ReceiveWakeups ?? 0L;
+        public long TransportReceiveWakeups => Kcp?.ReceiveWakeups ?? 0L;
 
         /// <summary>The most datagrams one receive wake has read (<see cref="KcpTransport.MaxDatagramsPerWake"/>).</summary>
-        public int TransportMaxDatagramsPerWake => (_transport as KcpTransport)?.MaxDatagramsPerWake ?? 0;
+        public int TransportMaxDatagramsPerWake => Kcp?.MaxDatagramsPerWake ?? 0;
 
         /// <summary>How the gameplay connection ended, once it has; null while it is up.</summary>
         public DisconnectInfo? CloseInfo => _connection?.CloseInfo;
@@ -176,7 +221,7 @@ namespace Cuvara.Netcode.Client
         internal string DescribeJoinTimeout(ITransport transport, NetworkEndpoint endpoint)
         {
             var seconds = _settings.ConnectTimeout.TotalSeconds;
-            if (transport is KcpTransport kcp && kcp.DatagramsReceived == 0)
+            if (TransportDecorators.Unwrap<KcpTransport>(transport) is KcpTransport kcp && kcp.DatagramsReceived == 0)
             {
                 return $"KCP/UDP connect timeout to {endpoint.Host}:{endpoint.Port} after {seconds:F0} s: " +
                        "no UDP datagram came back from the game server. Check the firewall and the UDP " +
@@ -217,6 +262,7 @@ namespace Cuvara.Netcode.Client
                 throw new NetworkException(ex.Message, TransportKinds.UnsupportedGameplayTransport);
             }
 
+            var clientSglId = _settings.SglId ?? string.Empty;
             var transport = _transports.Create(TransportKind.Kcp);
             _transport = transport;
             var connection = new WireConnection("gameserver", transport, _codec, _settings, _log);
@@ -242,6 +288,9 @@ namespace Cuvara.Netcode.Client
                         {
                             Token = assignment.JoinToken,
                             ProtocolVersion = WireProtocolVersion.Current,
+                            // Empty is sent as nothing at all, in both encodings: the
+                            // legacy request, byte for byte.
+                            SglId = clientSglId,
                         },
                         timeout.Token);
 
@@ -269,6 +318,14 @@ namespace Cuvara.Netcode.Client
 
                 if (!response.Ok)
                 {
+                    if (response.Error == KickReasons.SglVersionMismatch)
+                    {
+                        // Named, and carrying both ids, so the application can say "update
+                        // your client" instead of "could not join". Permanent in
+                        // FailureClassifier: neither the join loop nor a reconnect asks again.
+                        throw SglIdCheck.Refusal(clientSglId, response.SglId);
+                    }
+
                     throw new NetworkException($"game server refused the join: {response.Error}", response.Error);
                 }
 
@@ -294,6 +351,25 @@ namespace Cuvara.Netcode.Client
                         $"game server speaks wire protocol version {response.ProtocolVersion}, " +
                         $"this client speaks {WireProtocolVersion.Current}",
                         KickReasons.ProtocolVersionMismatch);
+                }
+
+                ServerSglId = response.SglId ?? string.Empty;
+                switch (SglIdCheck.Evaluate(clientSglId, ServerSglId))
+                {
+                    case SglIdAgreement.NotChecked:
+                        _log.Warn(
+                            "game server did not advertise a Shared.GameLogic id; this client was built against " +
+                            clientSglId + " and the agreement is unverified (the server predates the field)");
+                        break;
+                    case SglIdAgreement.MismatchAdmitted:
+                        // The server only warns, so it admitted us. Its decision, not ours:
+                        // say so loudly, because prediction may now disagree with what the
+                        // server applies.
+                        _log.Warn(
+                            "game server admitted this client although their Shared.GameLogic ids differ: " +
+                            "client " + clientSglId + ", server " + ServerSglId +
+                            "; prediction may diverge from the server");
+                        break;
                 }
 
                 UserId = response.UserId;
@@ -615,6 +691,8 @@ namespace Cuvara.Netcode.Client
             }
 
             _awaitingKeyframe = true;
+            _keyframeRequestedAtMs = _settings.MonotonicClock();
+            Interlocked.Increment(ref _resyncRequests);
             _connection.Send(MsgType.Resync, new ResyncRequest());
         }
 
@@ -689,7 +767,7 @@ namespace Cuvara.Netcode.Client
                 if (frame.Payload is CommandResult result)
                 {
                     _commands.Complete(result);
-                    CommandResultReceived?.Invoke(result);
+                    InvokeSafely(CommandResultReceived, result, nameof(CommandResultReceived));
                 }
 
                 return;
@@ -699,7 +777,7 @@ namespace Cuvara.Netcode.Client
             {
                 if (frame.Payload is ServerPush push)
                 {
-                    ServerPushReceived?.Invoke(push);
+                    InvokeSafely(ServerPushReceived, push, nameof(ServerPushReceived));
                 }
 
                 return;
@@ -722,8 +800,10 @@ namespace Cuvara.Netcode.Client
                 // We hold no binding for a handle the server used, so we have lost
                 // state it assumed we had. Nothing from this snapshot is applied —
                 // guessing would attribute an update to the wrong entity.
+                Interlocked.Increment(ref _unresolvedSnapshots);
                 _log.Warn($"snapshot at tick {snapshot.Tick} referenced an unknown handle; requesting a keyframe");
                 RequestResync();
+                RetryKeyframeIfTimedOut();
                 return;
             }
 
@@ -744,8 +824,21 @@ namespace Cuvara.Netcode.Client
                 AckTick = resolved.AckTick;
             }
 
+            Interlocked.Increment(ref _snapshotsReceived);
             var handler = SnapshotReceived;
-            handler?.Invoke(resolved);
+            InvokeSafely(handler, resolved, nameof(SnapshotReceived));
+            RetryKeyframeIfTimedOut();
+        }
+
+        private void RetryKeyframeIfTimedOut()
+        {
+            if (_awaitingKeyframe && _settings.MonotonicClock() - _keyframeRequestedAtMs >=
+                _settings.KeyframeRetryInterval.TotalMilliseconds)
+            {
+                _awaitingKeyframe = false;
+                _log.Warn("keyframe resync timed out; requesting another keyframe");
+                RequestResync();
+            }
         }
 
         private void OnClosed(DisconnectInfo info)
@@ -754,7 +847,12 @@ namespace Cuvara.Netcode.Client
             // never observes a command still pending on the dead connection.
             _commands.FailAll(CommandChannelErrors.ConnectionClosed);
             _log.Info($"game session closed: {info}");
-            Closed?.Invoke(info);
+            InvokeSafely(Closed, info, nameof(Closed));
+        }
+
+        private void InvokeSafely<T>(Action<T> handlers, T value, string eventName)
+        {
+            SubscriberInvoker.InvokeSafely(handlers, value, eventName, _log);
         }
     }
 }

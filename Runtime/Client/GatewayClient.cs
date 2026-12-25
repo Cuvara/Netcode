@@ -143,9 +143,18 @@ namespace Cuvara.Netcode.Client
         /// Asks for a server hosting <paramref name="mapId"/>.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// Call this again for every join attempt. The token it returns is
         /// single-use and expires in 30 s, so a retry that replays one is rejected
         /// with <c>Token already used</c> rather than merely failing again.
+        /// </para>
+        /// <para>
+        /// The request carries <see cref="NetworkSettings.SglId"/> and
+        /// <see cref="NetworkSettings.EngineContract"/> (each omitted when empty). A gateway
+        /// refusal on either throws a <see cref="NetworkException"/> whose
+        /// <see cref="NetworkException.Refusal"/> names it and which carries the client and
+        /// server values of both; it is never retried.
+        /// </para>
         /// </remarks>
         public UniTask<MapAssignment> EnterWorldAsync(string mapId, CancellationToken cancellationToken) =>
             EnterWorldCoreAsync(mapId, null, null, cancellationToken);
@@ -210,6 +219,8 @@ namespace Cuvara.Netcode.Client
             string mapId, string partyId, string characterId, CancellationToken cancellationToken)
         {
             var connection = RequireHandshakeConnection();
+            var clientSglId = _settings.SglId ?? string.Empty;
+            var clientEngineContract = _settings.EngineContract ?? string.Empty;
 
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
@@ -226,6 +237,10 @@ namespace Cuvara.Netcode.Client
                         MapId = mapId,
                         PartyId = partyId ?? string.Empty,
                         CharacterId = characterId ?? string.Empty,
+                        // Empty is sent as nothing at all, in both encodings: the legacy
+                        // request, byte for byte.
+                        SglId = clientSglId,
+                        EngineContract = clientEngineContract,
                     },
                     timeout.Token);
 
@@ -243,6 +258,20 @@ namespace Cuvara.Netcode.Client
                 if (frame.Type != MsgType.EnterWorldResp || !(frame.Payload is EnterWorldResponse response))
                 {
                     throw new NetworkException($"expected enter_world_resp, got {frame.Type}");
+                }
+
+                if (SglIdCheck.IsGatewayRefusal(response.Error))
+                {
+                    // Named, and carrying both ends' SGL id and engine contract, so the
+                    // application can say "update your client" instead of "could not join".
+                    // Permanent in FailureClassifier: neither the join loop nor a reconnect
+                    // asks again, and no game server is dialled.
+                    throw SglIdCheck.GatewayRefusal(
+                        response.Error,
+                        clientSglId,
+                        response.ServerSglId,
+                        clientEngineContract,
+                        response.ServerEngineContract);
                 }
 
                 if (!string.IsNullOrEmpty(response.Error))

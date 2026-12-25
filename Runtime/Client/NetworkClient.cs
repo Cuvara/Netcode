@@ -54,7 +54,8 @@ namespace Cuvara.Netcode.Client
     public sealed class NetworkClient : IDisposable
     {
         private readonly NetworkSettings _settings;
-        private readonly ITransportFactory _transports;
+        private ITransportFactory _transports;
+        private int _reconnectAttempts;
         private readonly IWireCodec _codec;
         private readonly INetLog _log;
         private readonly IAuthProvider _auth;
@@ -122,17 +123,17 @@ namespace Cuvara.Netcode.Client
         public event Action<Protocol.Messages.ServerPush> ServerPushReceived;
 
         /// <summary>
-        /// Raised before each automatic reconnect round (1-based attempt number),
-        /// after its backoff pause. Fires only when the policy chose to reconnect
-        /// (see <see cref="ReconnectPolicy"/>) and an <c>IAuthProvider</c> is
-        /// registered.
+        /// Raised before each retry round (1-based attempt number), after its
+        /// backoff pause. Fires for automatic reconnects and transient first-connect
+        /// retries, including connects supplied with a JWT directly.
         /// </summary>
         public event Action<int> ReconnectAttemptStarted;
 
         /// <summary>
-        /// Raised when a reconnect round is scheduled, before its pause, with the
-        /// attempt number, the round cap and the pause length — what a
-        /// "Reconnecting… attempt 2/8 (next in 3 s)" overlay binds to.
+        /// Raised when a retry round is scheduled, before its pause, with the
+        /// attempt number, the round cap and the pause length. Fires for automatic
+        /// reconnects and transient first-connect retries while the client is
+        /// Authenticating, so an overlay can show retry progress.
         /// </summary>
         public event Action<ReconnectionProgress> ReconnectProgress;
 
@@ -187,8 +188,8 @@ namespace Cuvara.Netcode.Client
                 _state = value;
                 var reason = _lastTransitionReason;
                 _lastTransitionReason = "";
-                StateChanged?.Invoke(value);
-                ConnectionStateChanged?.Invoke(new ConnectionStateChangedEvent(previous, value, reason));
+                InvokeSafely(StateChanged, value, nameof(StateChanged));
+                InvokeSafely(ConnectionStateChanged, new ConnectionStateChangedEvent(previous, value, reason), nameof(ConnectionStateChanged));
             }
         }
 
@@ -269,6 +270,14 @@ namespace Cuvara.Netcode.Client
         public uint ServerProtocolVersion => _session?.ServerProtocolVersion ?? 0u;
 
         /// <summary>
+        /// The Shared.GameLogic content id the current game server echoed on join
+        /// (<see cref="GameSessionClient.ServerSglId"/>). Empty before a join and from a server
+        /// that does not advertise one, in which case <see cref="NetworkSettings.SglId"/> was
+        /// never checked.
+        /// </summary>
+        public string ServerSglId => _session?.ServerSglId ?? string.Empty;
+
+        /// <summary>
         /// Sends one gameplay command on the current session's command channel (ADR-30). See
         /// <see cref="GameSessionClient.SendCommandAsync"/>: completes with the server's result,
         /// or with a <see cref="CommandChannelErrors"/> name when there is no session
@@ -303,6 +312,58 @@ namespace Cuvara.Netcode.Client
         /// so a "state went back to InWorld" can be told apart from "a new session started".
         /// </summary>
         public int Generation => _generation;
+
+        /// <summary>
+        /// Snapshot of every link counter the client keeps. Allocates nothing; call it from the
+        /// main thread as often as needed. Session-scoped fields are 0 without a session; see
+        /// <see cref="NetworkClientDiagnostics"/> for what each field counts.
+        /// </summary>
+        public NetworkClientDiagnostics GetDiagnostics()
+        {
+            var session = _session;
+            if (session == null)
+            {
+                return new NetworkClientDiagnostics(
+                    State, _generation, 0u, 0L, 0u, 0L, 0, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L,
+                    World.StaleSnapshotsDropped, 0L, 0L, 0L, 0L, 0, _reconnectAttempts);
+            }
+
+            var kcp = session.Kcp;
+            return new NetworkClientDiagnostics(
+                State, _generation, session.ServerProtocolVersion, session.RoundTripMs,
+                kcp?.RtoMs ?? 0u, kcp?.AwakeSilentMs ?? 0L, kcp?.PendingSendSegments ?? 0,
+                kcp?.DatagramsReceived ?? 0L, kcp?.DatagramsRejected ?? 0L,
+                session.FramesReceived, session.FramesSent, session.BytesReceived, session.BytesSent,
+                session.SendQueueDrops, session.ResyncRequests, World.StaleSnapshotsDropped,
+                session.UnresolvedSnapshots, session.SnapshotsReceived, session.ServerTick, session.AckTick,
+                session.PendingCommandCount, _reconnectAttempts, session.ServerSglId);
+        }
+
+        /// <summary>
+        /// The transport factory new connections are built from. Read-only view for tools that
+        /// want to wrap it; see <see cref="DecorateTransports"/>.
+        /// </summary>
+        public ITransportFactory TransportFactory => _transports;
+
+        /// <summary>
+        /// Replaces the transport factory with <c>decorator(current)</c>. Sessions created from
+        /// now on (the next join and every reconnect after it) use the result; an open session
+        /// is not touched. This is the supported hook for a test tap, a fault injector or a
+        /// byte counter: wrap the transports it creates and implement
+        /// <see cref="ITransportDecorator"/> (and <see cref="IFlushableTransport"/> if the inner
+        /// transport has it) so netcode's own diagnostics still see the transport underneath.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">The decorator is null or returns null.</exception>
+        public void DecorateTransports(Func<ITransportFactory, ITransportFactory> decorator)
+        {
+            if (decorator == null)
+            {
+                throw new ArgumentNullException(nameof(decorator));
+            }
+
+            _transports = decorator(_transports)
+                ?? throw new ArgumentNullException(nameof(decorator), "the decorator returned null");
+        }
 
         // ─────────────────────────── public operations ───────────────────────────
 
@@ -430,9 +491,16 @@ namespace Cuvara.Netcode.Client
             SetState(NetworkClientState.Ended, "user");
         }
 
+        /// <summary>
+        /// Drops both connections. Leaves politely when connected, like <see cref="Disconnect"/>:
+        /// a scope disposed on <c>Application.Quit</c> reaches here without a prior
+        /// <c>Disconnect</c>, and the disconnect frame is written before this returns because the
+        /// player loop does not run again to send it (Netcode #182). Safe after
+        /// <see cref="Disconnect"/>: nothing is connected by then, so no second frame is sent.
+        /// </summary>
         public void Dispose()
         {
-            BeginOperation(userClosed: true);
+            BeginOperation(userClosed: true, leavePolitely: true);
             SetState(NetworkClientState.Disconnected, "disposed");
         }
 
@@ -485,10 +553,7 @@ namespace Cuvara.Netcode.Client
                     Guard(generation, ct);
                 }
 
-                gateway = new GatewayClient(_settings, _transports, _codec, _log);
-                gateway.Closed += OnGatewayClosed;
-                await gateway.AuthenticateAsync(jwt, ct);
-                Guard(generation, ct);
+                gateway = await AuthenticateGatewayWithRetryAsync(jwt, generation, ct, inReconnect);
 
                 NetworkException lastFailure = null;
                 var attempts = Math.Max(1, _settings.JoinAttempts);
@@ -598,6 +663,80 @@ namespace Cuvara.Netcode.Client
             }
         }
 
+        private async UniTask<GatewayClient> AuthenticateGatewayWithRetryAsync(
+            string jwt, int generation, CancellationToken ct, bool inReconnect)
+        {
+            var maxAttempts = inReconnect ? 1 : Math.Max(1, _settings.ReconnectAttempts);
+            var startedMs = _settings.MonotonicClock();
+            Exception lastFailure = null;
+
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                Guard(generation, ct);
+                var gateway = new GatewayClient(_settings, _transports, _codec, _log);
+                gateway.Closed += OnGatewayClosed;
+                try
+                {
+                    await gateway.AuthenticateAsync(jwt, ct);
+                    Guard(generation, ct);
+                    return gateway;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested || generation != _generation)
+                {
+                    gateway.Closed -= OnGatewayClosed;
+                    gateway.Dispose();
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    gateway.Closed -= OnGatewayClosed;
+                    gateway.Dispose();
+                    lastFailure = ex;
+
+                    if (inReconnect || !ReconnectPolicy.ShouldRetryInitialConnect(ex))
+                    {
+                        throw;
+                    }
+
+                    if (attempt >= maxAttempts)
+                    {
+                        LogInitialConnectExhausted(attempt, startedMs, ex, "attempt cap");
+                        throw;
+                    }
+
+                    var pause = WithJitter(ReconnectPolicy.Backoff(
+                        attempt, _settings.ReconnectDelay, _settings.ReconnectMaxDelay));
+                    var elapsedMs = _settings.MonotonicClock() - startedMs;
+                    if (elapsedMs + (long)pause.TotalMilliseconds > _settings.ReconnectBudget.TotalMilliseconds)
+                    {
+                        LogInitialConnectExhausted(attempt, startedMs, ex, "budget");
+                        throw;
+                    }
+
+                    _log.Warn($"initial gateway attempt {attempt}/{maxAttempts} failed: {ex.Message}");
+                    InvokeSafely(ReconnectProgress,
+                        new ReconnectionProgress(attempt + 1, maxAttempts, (float)pause.TotalSeconds),
+                        nameof(ReconnectProgress));
+                    if (pause > TimeSpan.Zero)
+                    {
+                        await _settings.DelayScheduler(pause, ct);
+                    }
+
+                    Guard(generation, ct);
+                    _reconnectAttempts++;
+                    InvokeSafely(ReconnectAttemptStarted, attempt + 1, nameof(ReconnectAttemptStarted));
+                }
+            }
+
+            throw lastFailure ?? new TransportException("initial gateway authentication failed");
+        }
+
+        private void LogInitialConnectExhausted(int attempts, long startedMs, Exception failure, string reason)
+        {
+            var elapsed = TimeSpan.FromMilliseconds(_settings.MonotonicClock() - startedMs);
+            _log.Warn($"initial gateway retries exhausted after {attempts} attempt(s) and {elapsed.TotalMilliseconds:F0} ms ({reason}): {failure.Message}");
+        }
+
         /// <summary>
         /// After every await: the caller's token first, then the generation. A
         /// stale completion — cancel-then-reconnect, or a newer operation — must
@@ -630,25 +769,9 @@ namespace Cuvara.Netcode.Client
         /// costs a few seconds where wrongly aborting a transient one costs the
         /// connect.
         /// </summary>
-        private static bool IsRetryable(NetworkException ex)
+        internal static bool IsRetryable(NetworkException ex)
         {
-            switch (ex.ServerError)
-            {
-                // Preconditions the gateway answers via auth_resp (its exact
-                // strings): this connection will keep giving the same answer.
-                case "session expired":
-                case "rate limited":
-                // A version refusal from either hop. Not retryable by construction:
-                // the client would have to be a different build for the answer to
-                // change, so every retry is a guaranteed-identical refusal.
-                case KickReasons.ProtocolVersionMismatch:
-                // The assigned server advertised a gameplay transport other than KCP. The
-                // same gateway answers the same way every time; retrying only hides it.
-                case TransportKinds.UnsupportedGameplayTransport:
-                    return false;
-                default:
-                    return true;
-            }
+            return FailureClassifier.IsRetryableByJoinLoop(FailureClassifier.Classify(ex));
         }
 
         private void DropFailedSession(GameSessionClient session)
@@ -719,19 +842,19 @@ namespace Cuvara.Netcode.Client
             // subscriber that reads World during the callback must see this snapshot
             // already applied.
             World.Apply(snapshot);
-            SnapshotReceived?.Invoke(snapshot);
+            InvokeSafely(SnapshotReceived, snapshot, nameof(SnapshotReceived));
         }
 
         private void OnCommandResult(Protocol.Messages.CommandResult result) =>
-            CommandResultReceived?.Invoke(result);
+            InvokeSafely(CommandResultReceived, result, nameof(CommandResultReceived));
 
         private void OnServerPush(Protocol.Messages.ServerPush push) =>
-            ServerPushReceived?.Invoke(push);
+            InvokeSafely(ServerPushReceived, push, nameof(ServerPushReceived));
 
         private void OnSessionClosed(DisconnectInfo info)
         {
             SetState(NetworkClientState.Ended, info.ToString());
-            SessionClosed?.Invoke(info);
+            InvokeSafely(SessionClosed, info, nameof(SessionClosed));
 
             var decision = DecideRecovery(info);
             if (decision == ReconnectDecision.Never)
@@ -827,7 +950,7 @@ namespace Cuvara.Netcode.Client
                         break;
                     }
 
-                    ReconnectProgress?.Invoke(new ReconnectionProgress(attempt, maxAttempts, (float)pause.TotalSeconds));
+                    InvokeSafely(ReconnectProgress, new ReconnectionProgress(attempt, maxAttempts, (float)pause.TotalSeconds), nameof(ReconnectProgress));
                     if (pause > TimeSpan.Zero)
                     {
                         await _settings.DelayScheduler(pause, ct);
@@ -835,9 +958,12 @@ namespace Cuvara.Netcode.Client
 
                     Guard(generation, ct);
                     attempts = attempt;
-                    ReconnectAttemptStarted?.Invoke(attempt);
+                    _reconnectAttempts++;
+                    InvokeSafely(ReconnectAttemptStarted, attempt, nameof(ReconnectAttemptStarted));
                     _log.Info($"reconnect attempt {attempt}/{maxAttempts} to '{mapId}'");
 
+                    TeardownConnections();
+                    bool connected = false;
                     try
                     {
                         // Always through the provider: the join token that got us in
@@ -846,10 +972,7 @@ namespace Cuvara.Netcode.Client
                         // JWT costs the provider nothing; a cold re-auth is its
                         // business, not this loop's.
                         await RunConnectAsync(generation, null, mapId, partyId, characterId, ct, inReconnect: true);
-                        _reconnectCts?.Dispose();
-                        _reconnectCts = null;
-                        Reconnected?.Invoke();
-                        return;
+                        connected = true;
                     }
                     catch (OperationCanceledException)
                     {
@@ -875,6 +998,14 @@ namespace Cuvara.Netcode.Client
 
                         SetState(NetworkClientState.Reconnecting, ex.Message);
                     }
+
+                    if (connected)
+                    {
+                        _reconnectCts?.Dispose();
+                        _reconnectCts = null;
+                        InvokeSafely(Reconnected, nameof(Reconnected));
+                        return;
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -899,7 +1030,17 @@ namespace Cuvara.Netcode.Client
             _reconnectCts?.Dispose();
             _reconnectCts = null;
             SetState(NetworkClientState.Ended, "reconnect exhausted");
-            ReconnectFailed?.Invoke(failure);
+            InvokeSafely(ReconnectFailed, failure, nameof(ReconnectFailed));
+        }
+
+        private void InvokeSafely<T>(Action<T> handlers, T value, string eventName)
+        {
+            SubscriberInvoker.InvokeSafely(handlers, value, eventName, _log);
+        }
+
+        private void InvokeSafely(Action handlers, string eventName)
+        {
+            SubscriberInvoker.InvokeSafely(handlers, eventName, _log);
         }
 
         private void OnGatewayClosed(DisconnectInfo info)
@@ -916,7 +1057,7 @@ namespace Cuvara.Netcode.Client
                 _log.Warn($"evicted by the gateway: {info.Reason}; the session that follows will not be retried");
             }
 
-            GatewayClosed?.Invoke(info);
+            InvokeSafely(GatewayClosed, info, nameof(GatewayClosed));
         }
     }
 }

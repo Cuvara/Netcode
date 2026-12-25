@@ -2,6 +2,230 @@
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-25
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
+
+### Added
+
+- `WorldState.CountRemotePlayers(selfId)`: the number of player entities in the world state other than `selfId`. Test: `WorldStateRemotePlayerCountTests`.
+
+### Changed
+
+- **`Documentation~/SUPPORT-POLICY.md` refreshed for v0.57.0:** header (tree `v0.57.0`, client `develop` `4e802cf`, which pins netcode `v0.57.0`, dots `v0.35.1`, uitoolkit `v0.12.0` and `sgl-v0.14.0`), the CI table and "not tested" list (`sgl-v0.12.0` in the `samples`, `test` and `install-probe` jobs, dots `v0.33.0` in `samples`), the compatibility, Unity floor and CI pin and lag sections, and the support-window and reporting examples. The canonical `PACKAGE-COMPATIBILITY.md` rows stay as copied (As of 2026-12-22); the file now says that the client pin has moved past them.
+- **`Documentation~/QUICKSTART.md` timed run:** an agent ran steps 1 to 7 on Unity 6000.6.7f1 (2026-12-25) against a scratch test stack and recorded the result and per-step times in the "Timed run" section. The Editor and a Windows player both reached `Players: 2`. Step 8 is not run, and the human timed-run gate stays open.
+- **`Documentation~/QUICKSTART.md` fixes from that run:**
+  - The release status note no longer says the tags are pending: `v0.57.0`, Hosting `v0.1.0` and `sgl-v0.12.0` resolve. It says the agent run used `v0.55.0` and `sgl-v0.7.0`.
+  - Step 3 now says that `CS0246` compile errors after the first `com.cuvara.netcode` install are expected until Shared.GameLogic is installed.
+  - Step 5 now says that **Force Text** is the default for a new project, and how to fill the TLS pin fields by hand (`gatewayTlsPinnedCertificatePem` with the public certificate, `gatewayTlsTargetHost` with a host that the certificate lists).
+  - Step 6 has a new item about the Nakama scheme: Unity 6000.6 blocks plain `http://` until **Allow downloads over HTTP** is set, and a self-signed `https://` Nakama certificate fails with `SSL CA certificate error` because the sample pins only the gateway certificate.
+  - Step 7 shows the player command-line key form (`--CUVARA_NAKAMA_SERVER_KEY=<your-server-key>`).
+  - Troubleshooting has two new rows, for `Insecure connection not allowed` and `SSL CA certificate error`.
+- CI `samples` job installs `com.cuvara.dots` `v0.35.1` (was `v0.33.0`); `Documentation~/SUPPORT-POLICY.md` updated to match.
+- Docs: README and `Documentation~/QUICKSTART.md` install references (Git URL, manifest snippets, release-status note) move to `#v0.57.1` (OpenUPM snippet `0.57.1`); minimum-version statements stay.
+
+### Fixed
+
+- `SoloVisibilityProbe` counted server enemies as a peer. It now counts remote player entities through `WorldState.CountRemotePlayers(selfId)`.
+- The `E2ECertification` sample comments in `NetcodeE2EHarness` and `TwoClientVisibilityHarness` no longer say "plain HTTP" for auth that uses a pinned certificate when TLS is used. Comment-only change.
+
+## [0.57.0] - 2026-12-24
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). The tested Shared.GameLogic pin moves to `sgl-v0.12.0`.
+
+### Changed
+
+- CI and `package.json` `x-manualDependencies` pin Shared.GameLogic `sgl-v0.12.0` (was `sgl-v0.7.0`); golden vector replay re-verified at the new tag.
+- README: the Git URL is the first install route; the OpenUPM route is marked not yet listed (see `Documentation~/OPENUPM.md`); the shared-gamelogic pin examples name `sgl-v0.12.0`.
+- Docs: README and `Documentation~/QUICKSTART.md` install references (Git URL, manifest snippets, release-status note) move to `#v0.57.0` (OpenUPM snippet `0.57.0`); minimum-version statements stay.
+
+### Fixed
+
+- E2ECertification samples pass the gateway TLS options to the transport factory, accept a remote Nakama/gateway endpoint and server key, and can pin Nakama https to a PEM certificate. Cloud run record: `Documentation~/evidence/2026-12-23-sample-runs.md` (NetcodeE2EHarness, SoloVisibilityProbe, TwoClientVisibilityHarness PASS; PartyDungeonProbe 4/4 PASS).
+
+### Tests
+
+- EditMode tests for `ContentClient`, `ContentJsonReader` and `ContentReadyEvent` against a loopback HTTP fake (`ContentClientTests`, 44 cases).
+
+## [0.56.0] - 2026-12-23
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
+
+### Added
+
+- **`Runtime/Social` (assembly `Cuvara.Netcode.Social`)**: the transport-neutral social client contract of ADR-37.
+  - Chat: `IChatService`, `ChatChannelId` (zone, party, guild and whisper join targets), `ChatMessage`, `ChatLimits` (200 UTF-16 code units, mask `*`, 64-byte room names, 1 message per second with burst 5), `ChatSendGuard` (empty, length, filter, then rate limit; a guard refusal takes no token, while a send to an unjoined channel or one waiting for a reconnect rejoin still takes one), `ChatSendRateLimiter` (thread-safe token bucket) and the `IChatFilter` seam with `PassThroughChatFilter`.
+  - Friends: `IFriendsService`, `Friend`, `FriendState`.
+  - Guilds: `IGuildService`, `Guild`, `GuildDetails`, `GuildMember`, `GuildRole`.
+  - Matchmaking: `IMatchmakingService`, `MatchmakingTicket`, `MatchmakingState`, `MatchFound`, `MatchmakerTimeout`, `MatchCancelled` with their reason constants, and `MatchIds` (the `m:` party id prefix; `MatchFound.PartyIdForEnterWorld` is the `party_id` of the existing enter-world call).
+  - `SocialException` with `SocialErrorCode`, and `SocialMainThread`, which raises every event on the Unity main thread.
+- **`Runtime/SocialNakama`**: the services on Nakama's realtime socket.
+  - `Cuvara.Netcode.Social.Nakama.Core` (always compiled, SDK-free): `NakamaSocialConnection` (connect, reconnect with backoff and jitter, close; the defaults are placeholders), `NakamaChatService` (a rejoin after a reconnect that fails for a non-refusal reason is retried `NakamaChatOptions.RejoinAttempts` times with a doubling `RejoinRetryDelay`, then the channel leaves and `ChannelLeft` is raised; background tasks never throw to a caller), `NakamaFriendsService`, `NakamaGuildService`, `NakamaMatchmakingService` and the `ISocialSocket` and `ISocialApi` seam. Notifications of another game are dropped.
+  - `Cuvara.Netcode.Social.Nakama` (compiled only when `com.heroiclabs.nakama-unity` is installed; define `CUVARA_NETCODE_NAKAMA`): the Nakama Unity SDK binding (SDK 3.9.0 to below 4.0.0) and `NakamaSocial.Create`. The binding maps the fixed matchmaker refusal messages to `Refused` and `InvalidArgument`.
+- `package.json` `x-optionalDependencies` names `com.heroiclabs.nakama-unity` 3.9.0.
+- `Documentation~/SOCIAL.md`: setup, per-feature usage, the ADR-37 matchmaking flow into enter-world, moderation and the limitations.
+
+### Tests
+
+- `Cuvara.Netcode.Social.Tests.Editor` (`Tests/Editor/Social`): channel ids, send guard order, rate limiter, match ids and views, `SocialMainThread`.
+- `Cuvara.Netcode.Social.Nakama.Tests.Editor` (`Tests/Editor/SocialNakama`): the services and the connection owner against a fake socket and a fake API (matched event to match id, cancel, rate limit before send, reconnect).
+
+## [0.55.0] - 2026-12-23
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).
+
+### Added
+
+- **Start your game guide** (`Documentation~/QUICKSTART.md`): empty Unity 6000.6 project to the Quickstart sample on a hosted stack via the Cuvara Hosting window, with per-step times, troubleshooting and a timed-run checklist.
+- **Quickstart sample** (`Samples~/Quickstart`): Nakama device auth and the `gateway_token` RPC over plain HTTP, the gateway hop, a KCP/UDP join, WASD movement and every player rendered as a primitive, with an on-screen status line. All endpoints come from a `ConnectionProfile` asset (`Profiles/LocalStack.asset`); without one it falls back to loopback defaults with a visible warning. It references only Cuvara Netcode, UniTask and Shared.GameLogic. README has a 5-minute two-client local run.
+- **`ConnectionProfile`** (`Assets > Create > Cuvara > Netcode > Connection Profile`), a `ScriptableObject` over the plain `[Serializable]` `ConnectionProfileData`: gateway host/port/TLS/pinned public certificate PEM/TLS target host, `requireSealedSession`, `requireServerIdentity`, Nakama scheme/host/port, a Nakama server key *reference* (a name), display-only tenant and stack ids, and a schema version (`CurrentSchemaVersion` = 1).
+- **`NetworkSettings.ApplyProfile` and `NetworkSettings.FromProfile`** map a profile onto the gateway settings. They reject an unsupported schema version and never set `TransportKey` or timings.
+- **`IServerKeySource`** with `EnvironmentServerKeySource`, `CommandLineServerKeySource`, `CompositeServerKeySource` and the opt-in `ResourcesServerKeySource`, so the Nakama server key is resolved at runtime and never stored in the asset.
+- A guard test fails if a profile field is named like a secret (`token|secret|password|key`, except the `nakamaServerKeyRef` reference).
+- Docs: `NETCODE.md` section "Connection profile".
+
+## [0.54.0] - 2026-12-22
+
+- **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` and `EngineContract` empty sends the same bytes as 0.53.0. A gateway that predates these fields ignores them and checks nothing. The typed command API (ADR-36) is a layer over the existing `CommandRequest` and `ServerPush` messages.
+
+### Added
+
+- **SGL fields in the gateway handshake.** `EnterWorldRequest.sgl_id` (4) and `engine_contract` (5), `EnterWorldResponse.server_sgl_id` (7) and `server_engine_contract` (8), in the generated `Wire.cs` and in both codecs (`ProtobufWireCodec`, `JsonWireCodec`). The JSON codec omits empty values.
+- **`NetworkSettings.EngineContract`** (`MAJOR.MINOR`, default empty = not advertised). Set it from Shared.GameLogic's generated `SglIdentity.EngineContract`. Regenerate `SglIdentity.cs` after a Shared.GameLogic bump. The package does not reference `SglIdentity`.
+- **`GatewayClient` sends `NetworkSettings.SglId` and `EngineContract`** in `enter_world`.
+- **Named failures for the gateway refusals.** `KickReasons.EngineContractMismatch` (`"engine_contract_mismatch"`), `enum NetworkRefusal { None, SglVersionMismatch, EngineContractMismatch }`, and on `NetworkException`: `Refusal`, `IsEngineContractMismatch`, `ClientEngineContract`, `ServerEngineContract`. `FailureKind.EngineContractMismatch` is permanent: neither the join loop nor the reconnect policy retries it.
+- `LICENSE` (MIT, Copyright (c) 2026 Cuvara).
+- `Third Party Notices.md` for the vendored `Google.Protobuf` and `BouncyCastle` assemblies in `Runtime/Plugins/`.
+- `Documentation~/OPENUPM.md`: the OpenUPM package definition and the submission steps (human gate `openupm-submission`).
+- **Typed customer command and push API (ADR-36)** in `Cuvara.Netcode.Commands`. `ICustomPayloadCodec<T>` encodes and decodes a customer payload; `CustomCommand<TReq, TRes>` is a descriptor built once (opcode plus request and response codecs); `SendCommandAsync<TReq, TRes>` extends `GameSessionClient` and `NetworkClient` and completes with a `CommandOutcome<TRes>` (decoded value, or an error code, never an exception for a server or channel failure). Server codes (`unknown_opcode`, `invalid_payload`, `rate_limited`, `unavailable`) and `CommandChannelErrors` names pass through unchanged; a response the codec refuses becomes `client_decode_failed` (`CustomCommandErrors.DecodeFailed`).
+- **`CustomPushRouter` and `AttachPushes`.** Typed push subscription by opcode with one decode per push. A second subscription on one opcode must use the same codec instance.
+- **Client-side ADR-36 range check** (`CustomCommandRange`): request opcodes 1000-1999 and push opcodes 2000-2999. The limits are proposed placeholders.
+- `Documentation~/CUSTOM-COMMANDS.md` documents the API with a full sample custom command.
+
+### Changed
+
+- The gateway now refuses an SGL id mismatch with `sgl_version_mismatch` at `enter_world`, before the game server hop, and carries `ServerSglId`. Rule: same MAJOR and server MINOR >= client MINOR for the engine contract. An empty value on either side is admitted unless the gateway runs with `--require-sgl-id`.
+- `Runtime/Protocol/Generated/Wire.cs` is regenerated from the server's `wire.proto` (byte for byte).
+- `Documentation~/NETCODE.md` and `Documentation~/WIRE-PROTOCOL.md` describe the gateway check, the new fields and a `switch (ex.Refusal)` example.
+- README installation: new OpenUPM route (scoped registry block, version 0.53.0, valid once the listing is approved); the git URL now pins `#v0.53.0` and replaces the stale `#v0.1.0`.
+
+### Documentation
+
+- Added `Documentation~/SUPPORT-POLICY.md`: feature support classes, tested CI configurations, the compatibility rows copied from rpg-mmo-server `backend/docs/PACKAGE-COMPATIBILITY.md` (linked as the source), the support window (latest minor; previous minor gets fixes until the next ships) and how to report an issue. README links it.
+
+## [0.53.0] - 2026-12-09
+
+- **Compatibility:** additive wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2). A client that leaves `NetworkSettings.SglId` empty sends the same bytes as 0.52.0 and works with the same servers. A server that predates `sgl_id` ignores the field, and the id is then not checked.
+
+### Added
+
+- **`sgl_id` in the join handshake.** `JoinTokenRequest.SglId` (proto field 3) and `JoinTokenResponse.SglId` (proto field 7), in both codecs (`ProtobufWireCodec`, `JsonWireCodec`). An empty id is omitted in both encodings.
+- **`NetworkSettings.SglId`** (default empty = not advertised). Set it to Shared.GameLogic's `SglIdentity.Id` (`sgl-v0.9.0`+). The package does not reference `SglIdentity`.
+- **Named failure for a build mismatch.** The game server's `sgl_version_mismatch` refusal surfaces as a `NetworkException` with `IsSglVersionMismatch`, `ClientSglId` and `ServerSglId`, and as `FailureKind.SglVersionMismatch`. It is permanent: neither the join loop nor the reconnect policy retries it. `KickReasons.SglVersionMismatch` names the string.
+- **`ServerSglId`** on `GameSessionClient`, `NetworkClient` and `NetworkClientDiagnostics` (new constructor overload; the old one stays). Empty means an old server that did not check the client's id.
+
+### Changed
+
+- `Runtime/Protocol/Generated/Wire.cs` is regenerated from the server's `wire.proto` (byte for byte).
+- A successful join logs a warning when the client advertised an id and the server echoed none, or echoed a different one it still admitted.
+
+### Tests
+
+- Request carries the configured id in both encodings, and nothing when empty (`SglIdWireTests`).
+- A mismatch refusal maps to the named failure with both ids, an empty echo is handled, and no reconnect loop starts (`SglIdRefusalTests`, `SglIdSessionTests`, `FailureClassifierTests`, `NetworkClientDiagnosticsTests`).
+
+## [0.52.0] - 2026-11-30
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.51.0. Requires Unity 6000.6.
+
+### Changed
+
+- **CI: `game-ci/unity-test-runner` v4.3.2** (pinned by SHA). Unity 6.6+ editors need 1 GiB of shared memory, and v4.3.2 runs the container with `--shm-size=1025m`; on v4.3.1 every Unity job aborted at startup with "Insufficient shared memory", reported as a license activation error.
+- **Unity minimum is 6000.6** (`package.json` `unity`); CI runs on editor 6000.6.7f1.
+- **UniTask 2.5.11** (`com.cysharp.unitask`), the client's pin.
+- **VContainer 1.18.0** for `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` (the oldest tag using `GetEntityId`, required on 6000.6).
+- **DOTS Sample** moved to Entities, Collections and Entities Graphics 6.6.0 and Burst 2.0.0.
+
+### Notes
+
+- **No source change was needed for 6000.6.7f1.** Every assembly (`Cuvara.Netcode.Runtime`, `.Bootstrap`, `.DI`, `.Tests.Editor`, `.Tests.PlayMode`) and every imported sample, the DOTS Sample on Entities 6.6.0 included, compiles with 0 errors in a clean host project; `Runtime/Protocol` and `Runtime/Codec` are untouched, so the wire bytes are identical.
+
+## [0.51.0] - 2026-10-31
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.50.0. All public API changes are additive (`NetworkClient.GetDiagnostics()`, `NetworkClientDiagnostics`, `ITransportDecorator`, `NetworkClient.DecorateTransports`, public `KcpTransport` diagnostics); the `FailureClassifier` refactor is internal and keeps every retry and permanence decision unchanged.
+
+### Added
+
+- **`NetworkClient.GetDiagnostics()` returns a `NetworkClientDiagnostics` struct**: state, generation, server protocol version, RTT, KCP RTO / silence / pending segments, datagrams received and rejected, frames and bytes in and out, send-queue drops, resync requests, stale and unresolved snapshots, pending commands and reconnect attempts. It allocates 0 B. Frame and byte counters, send-queue drops, resync requests and unresolved snapshots are new, cheap counters on `WireConnection` and `GameSessionClient`.
+- **`NetworkMetrics.Sample(in NetworkClientDiagnostics)`** feeds the existing `INetworkMetrics` from the same counters (decision: keep the types and feed them, so there is one surface). `INetworkMetrics` is unchanged.
+- **A supported test-tool hook**: `NetworkClient.DecorateTransports(...)` and `TransportFactory`, the `ITransportDecorator` interface with `TransportDecorators.Unwrap`, `GameSessionClient.Kcp`, and public `KcpTransport.RtoMs`, `AwakeSilentMs`, `SilenceFailures`, `PendingSendSegments`, `DatagramsRejected`. A transport wrapper that implements `ITransportDecorator` no longer hides the KCP diagnostics or the "no UDP datagram came back" join-timeout message. See `Documentation~/NETCODE.md` "Diagnostics". Additive; no wire change.
+
+### Changed
+
+- **`NetworkMetrics.Sample` resets counter baselines when `NetworkClientDiagnostics.Generation` changes**, so the first sampled totals from a new session are counted in full even when they exceed the prior session's totals. Diagnostics remarks now consistently require main-thread reads.
+
+- Internal: one `FailureClassifier` (with an internal `FailureKind`) now holds every retry and permanence decision. `ReconnectPolicy` and the first-connect join loop (`NetworkClient.IsRetryable`) delegate to it and their duplicated string lists are gone. Behaviour is identical for every input, including NG-21: `map is not available` is still permanent for a reconnect but retried by the first-connect join loop (documented by a test; the fix is a separate change). No public API change.
+- `Documentation~/NETCODE.md` "Reconnect policy": `ReconnectAttempts` default is 12, not 8, and a `Kicked` with `no_sealed_session` reconnects (it is not an eviction).
+
+### Tests
+
+- Pin every retry and permanence decision as a table (`FailureDecisionBaselineTests`, `JoinRetryBaselineTests`, `FailureClassifierTests`), in the headless lane and the EditMode suite.
+- Replay the remaining client-executed golden vectors, `motor3d.json`, `projectile.json` and `snapshot_merger.json`, bit-for-bit against `CharacterMotor.Step`, `ProjectileLogic` and `SnapshotMerger` (`ClientExecutedGoldenVectorTests`), in both the EditMode suite and the headless .NET lane. `aoi.json` and `hitbox_rewind.json` stay excluded because only the server executes them. No runtime change.
+
+## [0.50.0] - 2026-10-30
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3); works with the same servers as 0.49.0. `TransportException` is no longer sealed (source and binary compatible; `catch (TransportException)` also catches the new `TlsPinMismatchException`). `NetworkClient.Dispose()` now sends the polite leave that `Disconnect()` sends. The first gateway connect now retries transient failures for up to the reconnect budget (about 60 s by default) before failing; clients should show `ReconnectProgress` while Authenticating (IndieRPGMMOAdventure develop 98cc482 does).
+
+### Fixed
+
+- **A transient refusal on the initial gateway connection no longer ends login immediately.** The client retries the gateway authentication on a fresh connection with the existing reconnect backoff, attempt cap and budget; permanent auth and protocol-version refusals still fail immediately, and cancellation stops the retry.
+- **Pinned TLS certificate mismatches are permanent transport failures.** Initial-connect and session-reconnect loops surface the failure without spending the retry budget; platform certificate validation failures without a configured pin retain existing retry behavior.
+- **Exhausted first-connect retries are logged once with attempt count and elapsed time.** Retry progress events also describe first-connect retries while the client is Authenticating.
+- **A client that quits now tells the server it left (#182).** `WireConnection.LeaveAsync` writes the queued frames and the `disconnect` frame to the transport on the calling thread instead of queuing it for the write loop, which never runs again after `Application.Quit`. The leave and the write loop share a write gate, so a leave never writes while the loop is mid-write (the TCP gateway connection reuses one write buffer): it waits for that write, for at most 500 ms. `NetworkClient.Dispose` now leaves politely like `Disconnect` (it did not before). Without this, the server saw a KCP dead link and held the entity for its reconnect window. The wire format is unchanged. A client pin bump and the testlab S01 check (zero `dead_link` closes) remain.
+
+### Changed
+
+- Test only: `TcpTransportTlsPinTests` run `TcpTransport` against an in-process loopback TLS server in the EditMode suite (#214), using fixed PKCS#12 test certificates because Unity Mono cannot load `CertificateRequest`. A wrong or truncated pin raises `TlsPinMismatchException`; a matching pin connects; a non-TLS peer, a reset during the handshake and an unpinned self-signed certificate raise the generic `TransportException`. No runtime change.
+- Run `SnapshotPipelineReuseTests` in the headless suite by compiling `Runtime/Codec` and generated protocol sources against the vendored Google.Protobuf assembly; document the pinned Shared.GameLogic path for local runs.
+- Test only: pin the prediction's behaviour under a server tick-rate step (`ServerTickRateStepTests`, harness `RateStep*` knobs). A +18% step for 6 s forces one clock jump and one hard snap of about 1.25 units. Steering has separate 0.5 tick-per-call proportional and integral caps; at 15 snapshots/s the integral cap is 7.5 ticks/s, not the total available correction. Chrony's maxslewrate applies to wall-clock adjustment and does not bound or validate the monotonic scheduler; a VM/host clock-correction cause remains a hypothesis. No runtime change.
+- Move the keyframe retry interval into `NetworkSettings` with its existing 2 second default, reject nonpositive values, and check expiry after handling a snapshot so a timely keyframe clears the latch before retry.
+- Pin the UnityDots compile-gate dependency in CI to the released `v0.33.0` tag.
+
+## [0.49.0] - 2026-10-24
+
+### Changed
+
+- **Snapshot speed has explicit presence (server effective speed).** The decoder maps an absent speed to `NaN` and a present value to itself, so a present `0` now means *immobile* (rooted, stunned) instead of "not sent". `LocalMovePredictor.SetServerSpeed` adopts any finite value `>= 0` (zero predicts no movement) and ignores NaN, negative and infinite values. On field-delta partials, `changed_fields` bit `0x0020` governs speed in both encodings: a JSON partial with `"speed":0` and the bit clear keeps the previous speed. `ResolvedEntity`'s speedless constructor now leaves `NaN`. `EntitySnapshotData.Speed` stays a float (no Shared.GameLogic pin bump), `WireProtocolVersion` stays 3. Generated `Wire.cs` re-synced to the server's field-9 presence (`HasSpeed`). Consumers comparing `Speed` with `==` must use `float.IsNaN`.
+
+- **Compatibility:** effective speed requires server develop `8d08b93` or later; older servers continue sending base speed and retain the previous behavior.
+
+### Fixed
+
+- **A throwing game-side event subscriber no longer closes the gameplay link.** Snapshot, push,
+  command result, state, reconnect, and close notifications isolate each subscriber and log its
+  exception type and stack before continuing to the next one, including subscriber-thrown
+  cancellation exceptions.
+- **Closing KCP cannot race shared crypto disposal.** Session disposal serializes with packet
+  Open/Seal, and exceptions observed after transport close no longer create a failure reason.
+- **Reconnect notifications cannot turn a successful reconnect into another attempt.** Progress,
+  attempt-start, and reconnected callbacks run behind individual exception guards, and old
+  connections are torn down before another attempt begins.
+- **Unexpected KCP loop exceptions now fail the session.** Receive and update loop faults retain
+  a `TransportError` reason and close the socket instead of leaving a silent half-open link.
+  Exceptions caused by an already-closing session are ignored.
+- **A missing or rejected keyframe no longer leaves resync disabled forever.** The client retries
+  a keyframe request after 2 seconds while later snapshots continue to arrive.
+- **Predictor replay now has an explicit speed-change regression case.** The test checks that
+  unacknowledged input replays at the latest server-reported speed.
+- **Encrypted KCP packets reuse their random generator, AES transform and scratch storage.**
+  KCP reuses flushed datagram buffers; the same warmed Seal+Open probe measured 696 B/pair
+  before and 0 B/pair after.
+
+### Changed
+
+- **The `com.cuvara.dots` compile gate now uses v0.32.0**, checking Netcode against the
+  released peer package in Compile samples CI.
+
 ## [0.48.0] - 2026-10-23
 
 ### Fixed

@@ -1,0 +1,28 @@
+{
+    "name": "Cuvara.Netcode.Social.Nakama",
+    "rootNamespace": "Cuvara.Netcode.Social.Nakama",
+    "references": [
+        "Cuvara.Netcode.Social",
+        "Cuvara.Netcode.Social.Nakama.Core",
+        "Cuvara.Netcode.Runtime",
+        "UniTask",
+        "NakamaRuntime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "CUVARA_NETCODE_NAKAMA"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.heroiclabs.nakama-unity",
+            "expression": "[3.9.0,4.0.0)",
+            "define": "CUVARA_NETCODE_NAKAMA"
+        }
+    ],
+    "noEngineReferences": false
+}

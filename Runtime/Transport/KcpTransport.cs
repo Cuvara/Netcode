@@ -97,6 +97,24 @@ namespace Cuvara.Netcode.Transport
         /// <summary>Why the session failed (idle timeout, dead link, overflow), or null.</summary>
         public string FailureReason => _session?.FailureReason;
 
+        /// <summary>Datagrams read and discarded (failed decryption or checksum). 0 without a session.</summary>
+        public long DatagramsRejected => _session?.DatagramsRejected ?? 0;
+
+        /// <summary>Current KCP retransmission timeout in milliseconds. 0 without a session.</summary>
+        public uint RtoMs => _session?.RtoMs ?? 0;
+
+        /// <summary>
+        /// Milliseconds of server silence counted so far while this client was running.
+        /// 0 without a session or while the link is healthy.
+        /// </summary>
+        public long AwakeSilentMs => _session?.AwakeSilentMs ?? 0;
+
+        /// <summary>Times the silence watchdog tripped on this session. 0 without a session.</summary>
+        public int SilenceFailures => _session?.SilenceFailures ?? 0;
+
+        /// <summary>KCP segments queued for send and not yet acknowledged. 0 without a session.</summary>
+        public int PendingSendSegments => _session?.PendingSendSegments ?? 0;
+
         /// <summary>
         /// Datagrams read off the socket, accepted or not. Sampled once per frame, the difference
         /// is the datagrams read that frame: a diagnostic for the test lab, because a receive path
@@ -345,6 +363,11 @@ namespace Cuvara.Netcode.Transport
                     // refusing shows up as the idle timeout / KCP connect timeout instead.
                     continue;
                 }
+                catch (Exception ex)
+                {
+                    FailUnexpectedLoop("receive", ex);
+                    break;
+                }
 
                 int read = 1;
                 try
@@ -358,6 +381,11 @@ namespace Cuvara.Netcode.Transport
                 catch (ObjectDisposedException)
                 {
                     // Close() disposed the socket or the crypto while this datagram was in flight.
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    FailUnexpectedLoop("receive", ex);
                     break;
                 }
                 finally
@@ -378,16 +406,45 @@ namespace Cuvara.Netcode.Transport
                     await UniTask.Delay(KcpClientSession.TuningInterval, DelayType.Realtime, PlayerLoopTiming.Update, ct);
                 }
                 catch (OperationCanceledException) { break; }
-
-                if (!_session.Tick())
+                catch (Exception ex)
                 {
-                    // Failed: stop the socket but keep the reason. The next read throws it,
-                    // so WireConnection closes with TransportError and logs why.
-                    try { _cts?.Cancel(); } catch { }
-                    try { _udp?.Close(); } catch { }
+                    FailUnexpectedLoop("update", ex);
+                    break;
+                }
+
+                try
+                {
+                    if (!_session.Tick())
+                    {
+                        StopFailedSession();
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    FailUnexpectedLoop("update", ex);
                     return;
                 }
             }
+        }
+
+        private void FailUnexpectedLoop(string loop, Exception ex)
+        {
+            // A close may race a receive/update operation. Exceptions raised by the
+            // already-closing session are teardown noise, not a transport failure.
+            if (Volatile.Read(ref _closed) != 0 || _session == null || _session.IsDisposed)
+            {
+                return;
+            }
+
+            _session?.Fail($"KCP {loop} loop failed: {ex.GetType().Name}: {ex.Message}");
+            StopFailedSession();
+        }
+
+        private void StopFailedSession()
+        {
+            try { _cts?.Cancel(); } catch { }
+            try { _udp?.Close(); } catch { }
         }
     }
 }

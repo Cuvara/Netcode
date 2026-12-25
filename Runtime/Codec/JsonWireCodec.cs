@@ -119,12 +119,19 @@ namespace Cuvara.Netcode.Codec
                     // Same omitempty rule as party_id: an empty character id (the account's
                     // default character) produces the bytes a pre-slot client produced.
                     if (!string.IsNullOrEmpty(m.CharacterId)) b.String("character_id", m.CharacterId);
+                    // `sgl_id,omitempty` and `engine_contract,omitempty` on the backend: a client
+                    // that advertises neither produces the bytes a client predating both did.
+                    if (!string.IsNullOrEmpty(m.SglId)) b.String("sgl_id", m.SglId);
+                    if (!string.IsNullOrEmpty(m.EngineContract)) b.String("engine_contract", m.EngineContract);
                     b.EndObject();
                     return b.ToString();
 
                 case JoinTokenRequest m:
                     b.BeginObject().String("token", m.Token);
                     if (m.ProtocolVersion > 0) b.Number("protocol_version", (long)m.ProtocolVersion);
+                    // `sgl_id,omitempty` on the backend: an empty id produces the bytes a
+                    // client predating the field produced, so it is additive in JSON too.
+                    if (!string.IsNullOrEmpty(m.SglId)) b.String("sgl_id", m.SglId);
                     b.EndObject();
                     return b.ToString();
 
@@ -233,7 +240,10 @@ namespace Cuvara.Netcode.Codec
                         // Base64 on this path, because Go marshals []byte that way. A JSON
                         // gateway in front of a signing server is a real combination: the
                         // encoding rule is per-hop, and only the GAMEPLAY hop refuses JSON.
-                        ServerPublicKey = payload.GetBytes("server_public_key")
+                        ServerPublicKey = payload.GetBytes("server_public_key"),
+                        // Absent = a gateway or server that does not advertise them (empty).
+                        ServerSglId = payload.GetString("server_sgl_id"),
+                        ServerEngineContract = payload.GetString("server_engine_contract")
                     };
 
                 case MsgType.JoinTokenResp:
@@ -244,7 +254,9 @@ namespace Cuvara.Netcode.Codec
                         Error = payload.GetString("error"),
                         TickRate = payload.GetUInt("tick_rate"),
                         ProtocolVersion = payload.GetUInt("protocol_version"),
-                        CharacterId = payload.GetString("character_id")
+                        CharacterId = payload.GetString("character_id"),
+                        // Absent = an old server that does not advertise its id (empty).
+                        SglId = payload.GetString("sgl_id")
                     };
 
                 case MsgType.CommandResult:
@@ -297,6 +309,13 @@ namespace Cuvara.Netcode.Codec
             }
         }
 
+        private static float DecodeJsonSpeed(JsonValue item)
+        {
+            // JSON cannot carry NaN, so NaN from the fallback means the key was absent.
+            var raw = item.GetFloat("speed", float.NaN);
+            return EntitySnapshot.DecodeSpeed(!float.IsNaN(raw), raw, item.GetUInt("changed_fields"));
+        }
+
         private static SnapshotMessage ReadSnapshot(JsonValue payload)
         {
             var snapshot = new SnapshotMessage
@@ -324,11 +343,6 @@ namespace Cuvara.Netcode.Codec
                     // resolution path rather than silently dropping to id-only.
                     Handle = item.GetUInt("handle"),
 
-                    // JSON does not elide zero the way proto3 does, so this key is
-                    // present with 0 from a server that has the field and simply has
-                    // nothing to say. Same rule either way: non-positive means "no
-                    // value", not "cannot move".
-                    Speed = item.GetFloat("speed"),
 
                     // Absent leaves 0, which both fields define as "not sent" — so the
                     // two encodings agree here without a second rule. Note this is the
@@ -346,6 +360,11 @@ namespace Cuvara.Netcode.Codec
                     // Absent leaves 0, "every field present" -- the same reading a server that
                     // never sends a partial update needs, so no second rule.
                     ChangedFields = item.GetUInt("changed_fields"),
+
+                    // A present zero means immobile; an absent key means not sent. JSON
+                    // writes "speed" on every entity, partials included, so on a partial
+                    // the changed_fields bit 0x0020 decides, exactly as for protobuf.
+                    Speed = DecodeJsonSpeed(item),
 
                     // Protocol version 3. Names are wire.proto's snake_case, identical to the Go
                     // struct tags. owner_id is the JSON twin of the interned `owner` handle: this

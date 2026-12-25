@@ -35,6 +35,30 @@
        gains a `using UnityEngine`, this project stops compiling, which is the
        earliest and cheapest place for that to be noticed. -->
   <ItemGroup>
+    <!-- Connection profiles are intentionally Unity-free and tested headlessly. -->
+    <Compile Include="../../Runtime/Client/ConnectionProfileData.cs" />
+    <Compile Include="../../Runtime/Client/IServerKeySource.cs" />
+    <Compile Include="../../Runtime/Transport/TlsOptions.cs" />
+    <Compile Include="../../Tests/Editor/ConnectionProfileTests.cs" />
+    <Compile Include="../../Runtime/Diagnostics/INetLog.cs" />
+    <Compile Include="../../Runtime/Diagnostics/SubscriberInvoker.cs" />
+    <Compile Include="../../Tests/Editor/SubscriberInvokerTests.cs" />
+  </ItemGroup>
+
+  <!-- Codec and generated protobuf messages are pure C#; reference the vendored
+       runtime that Unity uses so codec tests run in the same headless suite. -->
+  <ItemGroup>
+    <Compile Include="../../Runtime/Codec/*.cs" />
+    <Compile Include="../../Runtime/Protocol/Generated/*.cs" />
+    <Reference Include="Google.Protobuf">
+      <HintPath>../../Runtime/Plugins/Google.Protobuf.dll</HintPath>
+    </Reference>
+    <Compile Include="../../Tests/Editor/SnapshotPipelineReuseTests.cs" />
+    <Compile Include="../../Tests/Editor/SglIdWireTests.cs" />
+    <Compile Include="../../Tests/Editor/EnterWorldCompatWireTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../../Runtime/Transport/FrameBuffer.cs" />
     <Compile Include="../../Runtime/Transport/WireFraming.cs" />
     <Compile Include="../../Runtime/Transport/TransportException.cs" />
@@ -95,6 +119,15 @@
     <ProjectReference Include="$(SglDir)/Shared.GameLogic.csproj" />
   </ItemGroup>
 
+  <!-- ClientExecutedGoldenVectorTests replays motor3d, projectile and snapshot_merger from the
+       GoldenVectors folder of the same Shared.GameLogic checkout the project compiles against. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>SglGoldenVectors</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(SglDir)/GoldenVectors'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="../../Runtime/Prediction/LocalMovePredictor.cs" />
     <Compile Include="../../Runtime/Prediction/PredictionSettings.cs" />
@@ -115,6 +148,7 @@
   <ItemGroup>
     <Compile Include="../../Tests/Editor/PredictionClockRateTests.cs" />
     <Compile Include="../../Tests/Editor/LocalMovePredictorTests.cs" />
+    <Compile Include="../../Tests/Editor/SnapshotSpeedPresenceTests.cs" />
     <Compile Include="../../Tests/Editor/ReconcileLeadTests.cs" />
     <Compile Include="../../Tests/Editor/ReconcileAdoptionTests.cs" />
     <Compile Include="../../Tests/Editor/ReconciliationDivergenceTests.cs" />
@@ -142,7 +176,9 @@
     <Compile Include="../../Tests/Editor/TickRateEstimatorTests.cs" />
     <Compile Include="../../Tests/Editor/AckAppliedTickReconcileTests.cs" />
     <Compile Include="../../Tests/Editor/PredictionHarness.cs" />
+    <Compile Include="../../Tests/Editor/ServerTickRateStepTests.cs" />
     <Compile Include="../../Tests/Editor/PredictionSurfaceContractTests.cs" />
+    <Compile Include="../../Tests/Editor/ClientExecutedGoldenVectorTests.cs" />
   </ItemGroup>
 
   <!--
@@ -155,6 +191,7 @@
     <Compile Include="../../Tests/Editor/SnapshotResolverInterningTests.cs" />
     <Compile Include="../../Tests/Editor/SnapshotSpeedTests.cs" />
     <Compile Include="../../Tests/Editor/WorldStateEntityCounterTests.cs" />
+    <Compile Include="../../Tests/Editor/WorldStateRemotePlayerCountTests.cs" />
     <Compile Include="../../Tests/Editor/RemoteInterpolationContinuityTests.cs" />
     <Compile Include="../../Tests/Editor/DeferUntilBracketedTests.cs" />
     <Compile Include="../../Tests/Editor/SnapshotFreshnessTests.cs" />
@@ -171,20 +208,53 @@
     The reconnect policy: a pure cause -> decision table (ReconnectPolicy) and the types it reads.
     NetworkClient around it is UniTask-bound and stays Editor-only (ReconnectPolicyTests also
     covers NetworkSettings, so it does too); ReconnectDecisionTableTests pins the table headless.
+    SglIdCheck is the pure half of the sgl_id join check (the named refusal, the echo reading);
+    SglIdRefusalTests runs it here, SglIdSessionTests drives the whole connect in the Editor.
+    GatewayCompatRefusalTests runs the gateway hop's two named refusals (sgl_version_mismatch,
+    engine_contract_mismatch) and the NetworkRefusal code they carry.
   -->
   <ItemGroup>
     <Compile Include="../../Runtime/Client/ReconnectPolicy.cs" />
+    <Compile Include="../../Runtime/Client/FailureClassifier.cs" />
     <Compile Include="../../Runtime/Client/NetworkException.cs" />
     <Compile Include="../../Runtime/Client/SealedRefusalReason.cs" />
+    <Compile Include="../../Runtime/Client/SglIdCheck.cs" />
+    <Compile Include="../../Runtime/Client/NetworkRefusal.cs" />
     <Compile Include="../../Runtime/Connection/DisconnectCause.cs" />
     <Compile Include="../../Runtime/Connection/DisconnectInfo.cs" />
     <Compile Include="../../Tests/Editor/ReconnectDecisionTableTests.cs" />
+    <Compile Include="../../Tests/Editor/FailureDecisionBaselineTests.cs" />
+    <Compile Include="../../Tests/Editor/FailureClassifierTests.cs" />
+    <Compile Include="../../Tests/Editor/SglIdRefusalTests.cs" />
+    <Compile Include="../../Tests/Editor/GatewayCompatRefusalTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="NUnit" Version="3.14.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <!--
+    Typed customer commands (ADR-36): Runtime/Commands is pure C# apart from
+    TypedCommandsExtensions.cs, the UniTask-bound send/attach shell over GameSessionClient and
+    NetworkClient, which stays Editor-only. CommandChannelErrors is the one file it needs from
+    Runtime/Client. The wire messages, the protobuf codec and INetLog come from the groups above.
+  -->
+  <ItemGroup>
+    <Compile Include="../../Runtime/Commands/*.cs" Exclude="../../Runtime/Commands/TypedCommandsExtensions.cs" />
+    <Compile Include="../../Runtime/Client/CommandChannelErrors.cs" />
+    <Compile Include="TypedCommands/*.cs" />
+  </ItemGroup>
+
+  <!-- Diagnostics surface: the NetworkClientDiagnostics value and NetworkMetrics fed from it. -->
+  <ItemGroup>
+    <Compile Include="../../Runtime/Client/NetworkClientState.cs" />
+    <Compile Include="../../Runtime/Client/NetworkClientDiagnostics.cs" />
+    <Compile Include="../../Runtime/Diagnostics/INetworkMetrics.cs" />
+    <Compile Include="../../Runtime/Diagnostics/NetworkMetrics.cs" />
+    <Compile Include="../../Tests/Editor/NetworkClientDiagnosticsTests.cs" />
+    <Compile Include="../../Tests/Editor/NetworkMetricsTests.cs" />
   </ItemGroup>
 
 </Project>

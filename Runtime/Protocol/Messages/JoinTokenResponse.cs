@@ -24,9 +24,9 @@ namespace Cuvara.Netcode.Protocol.Messages
         /// <para>
         /// <b>Zero means "not sent", not "no ticks".</b> proto3 elides a zero, so a server
         /// predating this field is indistinguishable from one advertising nothing. Treat a
-        /// non-positive value as absent and fall back to a configured default — the same
-        /// rule as <c>EntitySnapshot.Speed</c>, deliberately, because it is the same
-        /// situation and a second convention for it would be a trap.
+        /// non-positive value as absent and fall back to a configured default. This differs
+        /// from <c>EntitySnapshot.Speed</c>, which now has explicit presence (NaN = not sent,
+        /// 0 = immobile); a tick rate of zero is never meaningful, so it needs no presence.
         /// </para>
         /// <para>
         /// <b>Why this exists.</b> Tick rate was a constant shared by convention across two
@@ -53,8 +53,8 @@ namespace Cuvara.Netcode.Protocol.Messages
         /// <para>
         /// <b>Zero means "not advertised", not "version zero".</b> Real versions start
         /// at 1 precisely so the two are distinguishable, since proto3 elides a zero.
-        /// Same rule as <c>Speed</c> and <c>TickRate</c>, deliberately — a second
-        /// convention for the same situation would be a trap.
+        /// ProtocolVersion uses the same rule as <c>TickRate</c>; snapshot speed has separate
+        /// explicit presence.
         /// </para>
         /// <para>
         /// Present on a REJECTION too, unlike <c>TickRate</c>: a client refused for a
@@ -71,5 +71,22 @@ namespace Cuvara.Netcode.Protocol.Messages
         /// server predating character slots.
         /// </summary>
         public string CharacterId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The game server's own Shared.GameLogic content id (<c>SglIdentity.Id</c>,
+        /// format <c>sgl1-sha256:&lt;64 hex&gt;</c>).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Echoed on success AND on every refusal, like <see cref="ProtocolVersion"/>: a
+        /// client refused with <see cref="Cuvara.Netcode.Protocol.KickReasons.SglVersionMismatch"/>
+        /// has to be told which id it failed against.
+        /// </para>
+        /// <para>
+        /// <b>Empty means an old server that does not advertise it</b>, so the two builds
+        /// are NOT known to match - the id the client sent was never checked.
+        /// </para>
+        /// </remarks>
+        public string SglId { get; set; } = string.Empty;
     }
 }

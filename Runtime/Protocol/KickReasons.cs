@@ -36,5 +36,46 @@ namespace Cuvara.Netcode.Protocol
         /// </para>
         /// </remarks>
         public const string ProtocolVersionMismatch = "protocol_version_mismatch";
+
+        /// <summary>
+        /// The peer refused this client because the Shared.GameLogic content id it sent
+        /// differs from the game server's own, or because it sent none while one is required.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Arrives from two places, never as a kick: as <c>EnterWorldResponse.Error</c> from
+        /// the gateway (it compares <c>EnterWorldRequest.SglId</c> with the selected server's
+        /// registered id, next to <c>EnterWorldResponse.ServerSglId</c>; required with
+        /// <c>--require-sgl-id</c>), and as <c>JoinTokenResponse.Error</c> from the game
+        /// server (it compares <c>JoinTokenRequest.SglId</c>, next to
+        /// <c>JoinTokenResponse.SglId</c>; required with <c>GAMESERVER_REQUIRE_SGL_ID=1</c>).
+        /// Declared here for the same reason as <see cref="ProtocolVersionMismatch"/>.
+        /// </para>
+        /// <para>
+        /// <b>Never retry it.</b> The client and the server were built against different
+        /// shared game logic; nothing the client can do at runtime changes the answer. It
+        /// needs a different build.
+        /// </para>
+        /// </remarks>
+        public const string SglVersionMismatch = "sgl_version_mismatch";
+
+        /// <summary>
+        /// The gateway refused this client because its engine contract
+        /// (<c>EnterWorldRequest.EngineContract</c>, <c>MAJOR.MINOR</c>) is not served by the
+        /// selected game server: the MAJOR differs, or the server's MINOR is lower than the
+        /// client's.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Arrives as <c>EnterWorldResponse.Error</c> from the gateway only, never as a kick,
+        /// next to the server's contract in <c>EnterWorldResponse.ServerEngineContract</c>.
+        /// Declared here for the same reason as <see cref="ProtocolVersionMismatch"/>.
+        /// </para>
+        /// <para>
+        /// <b>Never retry it.</b> Like <see cref="SglVersionMismatch"/>, the client needs a
+        /// different build (or the fleet a newer server); nothing changes at runtime.
+        /// </para>
+        /// </remarks>
+        public const string EngineContractMismatch = "engine_contract_mismatch";
     }
 }

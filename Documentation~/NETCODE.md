@@ -19,7 +19,7 @@ The gateway is a redirector and is **never** in the gameplay data path (ADR-3).
 
 ```
 1. client -> gateway      auth{token}              -> auth_resp{ok, user_id}
-2. client -> gateway      enter_world{map_id}      -> enter_world_resp{server_addr, join_token, transport}
+2. client -> gateway      enter_world{map_id, sgl_id, engine_contract}      -> enter_world_resp{server_addr, join_token, transport}
 3. client -> game server  join_token{token}        -> join_token_resp{ok, user_id}      (direct, not proxied)
 4. client -> game server  input{...}      per tick
    game server -> client  snapshot{...}   per tick
@@ -40,6 +40,9 @@ when the socket closes. Set it false and the client simply never learns it was
 displaced by another login.
 
 `Client/NetworkClient` drives both hops and is the type to inject.
+
+A third connection, Nakama's realtime socket, carries chat, notifications and the matchmaker
+only (ADR-37). It is separate from both hops and optional: see `SOCIAL.md`.
 
 ## Assembly layout
 
@@ -66,6 +69,7 @@ cd Tools/WireConformance && dotnet run     # prints ALL CHECKS PASSED, exit 0
 ```
 
 > **Compiled by the Unity Editor as of 2026-08-11** (6000.3.9f1, Editor Mono).
+> As of 2026-11-30 (0.52.0) the package targets and is compiled on 6000.6.7f1.
 > `NDC.Scripts.Net.dll`, `Shared.GameLogic.dll` and `NDC.Tests.EditMode.dll` all
 > build clean. IL2CPP and the non-Editor platforms are still unverified — and see
 > "The client and the server do not agree bit-for-bit yet" below, which is a Mono
@@ -229,6 +233,96 @@ problem.
 The `Samples~/GatewayTlsProbe` scene runs both directions, plus an unpinned connection to a
 self-signed certificate and a factory asked for TLS with no options, and reports what
 actually happened rather than what was intended.
+
+## Connection profile
+
+A `ConnectionProfile` is one asset that says *where* a build connects: the gateway, its TLS
+pin, and the Nakama endpoint. It replaces hand-copying the same host, port and PEM text into
+code for every environment. Namespace `Cuvara.Netcode.Client`, assembly `Cuvara.Netcode.Runtime`
+(no VContainer).
+
+Create it with **Assets > Create > Cuvara > Netcode > Connection Profile**. The
+`ScriptableObject` is a thin wrapper; the data is the plain `[Serializable]`
+`ConnectionProfileData` in `profile.Data`, which the headless tests and non-Unity code use
+directly.
+
+```csharp
+// 1. Map the profile onto the settings the client already takes.
+var settings = NetworkSettings.FromProfile(profile.Data);
+// or, on settings you built yourself: settings.ApplyProfile(profile.Data);
+
+// 2. Resolve the Nakama server key by NAME, at runtime. Command line first, then environment.
+var keys = new CompositeServerKeySource(
+    new CommandLineServerKeySource(Environment.GetCommandLineArgs()),
+    new EnvironmentServerKeySource());
+string nakamaServerKey = profile.Data.ResolveNakamaServerKey(keys);
+```
+
+### Fields
+
+| Field | Default | Meaning |
+|---|---|---|
+| `schemaVersion` | `CurrentSchemaVersion` (1) | Profile format version. See below. |
+| `gatewayHost` | `127.0.0.1` | Gateway host. |
+| `gatewayPort` | `8000` | Gateway TCP port. |
+| `gatewayUseTls` | `false` | Use TLS on the gateway hop. |
+| `gatewayTlsPinnedCertificatePem` | empty | **Public** certificate in PEM text, for a pinned (for example self-signed dev) gateway. Empty means the platform trust store decides. |
+| `gatewayTlsTargetHost` | empty | TLS server name, when it differs from `gatewayHost`. |
+| `requireSealedSession` | `false` | Maps to `NetworkSettings.RequireSealedSession`. |
+| `requireServerIdentity` | `false` | Maps to `NetworkSettings.RequireServerIdentity`. |
+| `nakamaScheme` | `http` | Nakama URL scheme. |
+| `nakamaHost` | `127.0.0.1` | Nakama host. |
+| `nakamaPort` | `7350` | Nakama port. |
+| `nakamaServerKeyRef` | empty | A **name** (such as `NAKAMA_SERVER_KEY`), never the key. Must pass `ConnectionProfileData.IsValidKeyReferenceName`. |
+| `tenantId`, `stackId` | empty | Display only (which stack this profile points at). Nothing reads them for a decision. |
+
+Methods: `IsSchemaSupported`, `static IsValidKeyReferenceName(string)`, `BuildGatewayTlsOptions()`
+(the pinned certificate and target host as `TlsOptions`; `null` when TLS is off; no pin means
+the platform trust store decides) and `ResolveNakamaServerKey(IServerKeySource)`.
+
+`NetworkSettings.ApplyProfile(profile)` returns the same instance and **throws on an
+unsupported schema version**. `FromProfile` is the same on a new instance. They set gateway
+host, port, TLS flag, pin and target host, `RequireSealedSession` and `RequireServerIdentity`.
+They **never** set `TransportKey` or any timing: those are not connection *location*, and
+`TransportKey` is a secret.
+
+### The profile holds no secret
+
+No API token, JWT secret, transport key, password or server key value goes into a profile.
+The asset is committed to the repository and ends up in the build; anything in it is readable
+by every player and by every clone. This is why the Nakama field is a *reference* and the
+certificate field is the **public** PEM only (a pin is a public certificate, so the asset
+leaks nothing).
+
+A guard test (`ConnectionProfileTests`) enforces it: it fails if any serialized field of
+`ConnectionProfileData` has a name matching `token|secret|password|key` (case-insensitive), except
+`nakamaServerKeyRef`, which it asserts holds a name and not a value. Do not rename a field to
+slip past it; put the value in a key source instead.
+
+### Resolving the Nakama server key
+
+`IServerKeySource.TryResolve(string name, out string value)` returns true only for a
+non-empty value.
+
+| Source | Reads | Notes |
+|---|---|---|
+| `EnvironmentServerKeySource` | environment variable `name` | Servers, CI, editor launched from a shell. |
+| `CommandLineServerKeySource` | `--name=value` or `-name value` | Takes the argument array; pass `Environment.GetCommandLineArgs()`. |
+| `CompositeServerKeySource` | its sources, in order | First non-empty value wins. |
+| `ResourcesServerKeySource` | a `Resources` text asset (Unity only) | **Opt-in.** The text ships in the build, so use it only for development keys. |
+
+### Schema version
+
+`schemaVersion` is `ConnectionProfileData.CurrentSchemaVersion`. A profile with a version this
+package does not support (`IsSchemaSupported` is false) is refused by `ApplyProfile` rather
+than half-read, so a profile written by a newer package never silently loses a field. Adding a
+field that has a safe default does not need a bump; changing the meaning of one does.
+
+### Nakama fields are carried, not used
+
+`nakamaScheme`, `nakamaHost`, `nakamaPort` and the key reference are for the app's own Nakama
+client. Netcode does not talk to Nakama and `NetworkSettings` has no Nakama field, so
+`ApplyProfile` ignores them.
 
 ## Framing
 
@@ -472,8 +566,9 @@ un-happens, which is worse than one that starts a round trip late.
 
 `WireProtocolVersion.Current` is **3** (ADR-28..31), in step with `WireProtocol.ProtocolVersion`
 (C# server) and `messages.WireProtocolVersion` (Go). **Requires `com.rpgmmo.shared-gamelogic`
-`sgl-v0.7.0`** — `CharacterMotor`, `ProjectileLogic`, `MapGeometry`, `Vec3`, the
-`EntitySnapshotData` v3 constructor and `StatValueData`/`StatusEffectData` do not exist in 0.6.0.
+`sgl-v0.7.0` or newer** (CI tests `sgl-v0.12.0`) — `CharacterMotor`, `ProjectileLogic`,
+`MapGeometry`, `Vec3`, the `EntitySnapshotData` v3 constructor and `StatValueData`/`StatusEffectData`
+do not exist in 0.6.0.
 
 ### Version rule
 
@@ -554,6 +649,80 @@ Every v3 field uses its `wire.proto` snake_case name, identical to the Go struct
 `character_id`, `seq`, `opcode`, `payload`, `ok`, `error`. The JSON reader now also reads
 `changed_fields`.
 
+## SGL content id (0.53.0)
+
+A client and a server on the same wire protocol version can still be built against different
+`Shared.GameLogic`. The join handshake now carries the content id so the server can refuse that
+pairing instead of letting prediction drift. Wire details: `WIRE-PROTOCOL.md` → "SGL content id".
+
+- **`NetworkSettings.SglId`** (string, default empty). Set it to Shared.GameLogic's `SglIdentity.Id`
+  (`sgl-v0.9.0` and later) in the application, for example
+  `new NetworkSettings { SglId = SglIdentity.Id }`. The package does not read `SglIdentity` itself:
+  it is tested against `sgl-v0.12.0`, and the id that matters is the one the application was built
+  with. **Empty means "not advertised"**: the join request is the legacy request, byte for byte. A
+  game server running with `GAMESERVER_REQUIRE_SGL_ID=1` refuses such a client.
+- **Refusal.** On `sgl_version_mismatch` the connect fails with a `NetworkException` whose
+  `IsSglVersionMismatch` is true, `ServerError` is `sgl_version_mismatch`, and `ClientSglId` and
+  `ServerSglId` hold both ids. Show "update your client". `FailureClassifier` marks it
+  `FailureKind.SglVersionMismatch`, permanent for the first-connect join loop and for the reconnect
+  policy: it is **never retried** and never starts a reconnect loop.
+- **Success.** `NetworkClient.ServerSglId` (and `GameSessionClient.ServerSglId`,
+  `NetworkClientDiagnostics.ServerSglId`) is the id the server echoed. **Empty means an old server**
+  that does not advertise one, so the client's id was not checked; the client logs a warning. If a
+  server that only warns admits a client whose id differs, the client logs a warning and stays
+  connected: the server owns that decision.
+
+## SGL compatibility check at the gateway (0.54.0)
+
+From 0.54.0 the gateway checks the build at `enter_world`, **before** the game server hop, so a
+mismatched client fails fast and never reaches a game server. The 0.53.0 game server check stays as
+the second line. Wire details: `WIRE-PROTOCOL.md` → "SGL content id".
+
+- **`NetworkSettings.EngineContract`** (string, default empty). The engine contract is a
+  `MAJOR.MINOR` string, for example `"1.2"`. Set it to Shared.GameLogic's generated
+  `SglIdentity.EngineContract`, for example
+  `new NetworkSettings { SglId = SglIdentity.Id, EngineContract = SglIdentity.EngineContract }`.
+  The package does not read `SglIdentity` itself. **Empty means "not advertised"**. After you bump
+  Shared.GameLogic, regenerate `SglIdentity.cs` so both constants follow the new build.
+- **What is sent.** `GatewayClient` puts `NetworkSettings.SglId` and `EngineContract` into the
+  `enter_world` request (`EnterWorldRequest.sgl_id`, `engine_contract`). The gateway answers a
+  refusal with the server's own values (`EnterWorldResponse.server_sgl_id`,
+  `server_engine_contract`).
+- **Rule.** The ids must be equal. The engine contracts are compatible when the MAJOR parts are equal
+  and the server MINOR is greater than or equal to the client MINOR. An empty value on either side
+  is admitted, unless the gateway runs with `--require-sgl-id`; then an empty client id is refused.
+- **Refusals.** The connect fails with a `NetworkException`. `Refusal` is a `NetworkRefusal`
+  (`None`, `SglVersionMismatch`, `EngineContractMismatch`). `ServerError` is `sgl_version_mismatch`
+  or `engine_contract_mismatch` (`KickReasons.EngineContractMismatch`). `ClientSglId` and
+  `ServerSglId` carry both ids; `ClientEngineContract` and `ServerEngineContract` carry both
+  contracts. `IsSglVersionMismatch` and `IsEngineContractMismatch` are shortcuts. `FailureClassifier`
+  marks them `FailureKind.SglVersionMismatch` and `FailureKind.EngineContractMismatch`. Both are
+  permanent: the join loop and the reconnect policy **never retry** them.
+
+```csharp
+try
+{
+    await client.ConnectAsync("map_01", ct);
+}
+catch (NetworkException ex)
+{
+    switch (ex.Refusal)
+    {
+        case NetworkRefusal.SglVersionMismatch:
+            ShowUpdateClient(ex.ClientSglId, ex.ServerSglId);
+            break;
+        case NetworkRefusal.EngineContractMismatch:
+            ShowUpdateClient(ex.ClientEngineContract, ex.ServerEngineContract);
+            break;
+        default:
+            throw;
+    }
+}
+```
+
+`WireProtocolVersion.Current` stays 3. A client that leaves both settings empty sends the legacy
+request, byte for byte.
+
 ## Heartbeat — implemented once
 
 Both hops ping every **10 s** and drop a peer after **30 s** without a pong, so
@@ -606,6 +775,9 @@ sending for 31 s, until its heartbeat timeout (S09 soak e26z).
 `KcpClientSession` therefore fails the session after `DefaultSilenceTimeoutMs` (5 s) without any
 datagram from the server. The failure is a `TransportError`, and `ReconnectPolicy` reconnects as for
 any transport error.
+An unexpected exception from either socket loop also fails the session with a
+`TransportError` reason, so the read path reports the fault instead of leaving a
+silent half-open connection.
 
 - **What counts:** only time while the client runs. A `Tick` more than 250 ms after the previous
   one is a freeze and is not counted, so the freeze itself never trips it. The backlog read on
@@ -617,6 +789,76 @@ any transport error.
 - **Before any datagram has arrived:** the check is off. The join timeout and the 60 s idle
   timeout cover that phase.
 
+## Diagnostics: one stats struct, and a supported hook for test tooling
+
+`NetworkClient.GetDiagnostics()` returns a `NetworkClientDiagnostics` value: every counter the client
+keeps about its link, read in one call on the main thread, allocating nothing (a test pins 0 B).
+
+| Field | Meaning | 0 means |
+|---|---|---|
+| `State`, `Generation` | connection state; operation generation | `Disconnected` / no operation yet |
+| `ServerProtocolVersion` | wire version the game server announced at join | no session |
+| `ServerSglId` | Shared.GameLogic content id the game server echoed at join (a string, never null) | empty: no session, or an old server that does not advertise one |
+| `RttMs` | last heartbeat round trip | no pong yet |
+| `KcpRtoMs`, `KcpSilenceMs`, `KcpPendingSendSegments` | KCP retransmission timeout, server silence counted so far, unacknowledged send segments | no KCP session, or healthy link |
+| `DatagramsReceived`, `DatagramsRejected` | UDP datagrams accepted; discarded (decrypt or checksum failure) | none yet |
+| `FramesReceived`, `FramesSent` | frames decoded (all types, heartbeats included); frames handed to the transport | none yet |
+| `BytesReceived`, `BytesSent` | frame **body** bytes, as the transport hands them up or takes them: after transport decryption, before the sealed session is opened; no length prefix, no KCP/UDP headers | none yet |
+| `SendQueueDrops` | outbound frames dropped because the send queue was full | none dropped |
+| `ResyncRequests` | resync (keyframe) requests actually sent, retries included | none sent |
+| `StaleSnapshotsDropped` | snapshots at or below the world's tick (`WorldState`) | none dropped |
+| `UnresolvedSnapshots` | snapshots refused for an unknown entity handle | none refused |
+| `SnapshotsReceived`, `ServerTick`, `AckTick` | snapshots raised; highest server tick and acknowledged input tick | no session |
+| `PendingCommands` | command-channel requests awaiting an answer | none pending |
+| `ReconnectAttempts` | attempts started over the client's life (each raise of `ReconnectAttemptStarted`) | never retried |
+
+Everything except `ReconnectAttempts` belongs to the **current** session and restarts from 0 after a
+reconnect (`Generation` changes); stale snapshots restart with the world, which is reset on every
+connect. `NetworkMetrics.Sample(in diagnostics)` turns the running totals into the windowed
+`INetworkMetrics` snapshot (bytes per second, snapshot rate, smoothed RTT and jitter), so there is
+one source of truth: call `GetDiagnostics()` and `Sample` every frame next to `Tick`. When
+`Generation` changes, `Sample` counts the current session totals in full, including when they exceed
+the previous session's last totals.
+Reconciliation stays on `RecordReconciliation`.
+
+### Hooking a test tool in without reflection
+
+A test lab (frame tap, fault injector, byte counter) needs to put itself between the client and its
+transports. The supported way:
+
+```csharp
+client.DecorateTransports(inner => new TapFactory(inner));   // before the next join
+
+sealed class TappedTransport : ITransport, IFlushableTransport, ITransportDecorator
+{
+    public ITransport Inner { get; }            // lets netcode find the KcpTransport underneath
+    // ... forward every member to Inner; FlushAsync forwards to Inner as IFlushableTransport
+}
+```
+
+- `DecorateTransports` wraps the factory used for sessions created from then on (the next join and
+  every reconnect); an open session is left alone. `client.TransportFactory` reads the current one.
+- Implement `ITransportDecorator` on the wrapper. `GameSessionClient.Kcp`, the KCP fields of
+  `GetDiagnostics()` and the join-timeout message then keep working through the wrapper (before,
+  `_transport as KcpTransport` failed on a wrapper and read 0).
+- Implement `IFlushableTransport` and forward it, or a graceful leave loses its disconnect frame.
+- `KcpTransport` exposes `RtoMs`, `AwakeSilentMs`, `SilenceFailures`, `PendingSendSegments`,
+  `DatagramsRejected`, `DatagramsReceived` and `FailureReason` publicly; the internal
+  `KcpClientSession` no longer needs reading by reflection.
+
+The client TestLab (`FrameReadTap`, `KcpDiagnostics`) used four private accesses; each now has a
+supported replacement:
+
+| Private access today | Replacement |
+|---|---|
+| `NetworkClient`'s private `ITransportFactory` field, read and overwritten | `client.TransportFactory` / `client.DecorateTransports(...)` |
+| `KcpTransport`'s private `KcpClientSession` field (by type name) | `KcpTransport.RtoMs`, `AwakeSilentMs`, `SilenceFailures`, `PendingSendSegments`, `DatagramsRejected` |
+| `KcpClientSession.RtoMs`, `AwakeSilentMs`, `SilenceFailures`, `PendingSendSegments` read through `PropertyInfo` | the same four on `KcpTransport` (above) |
+| `_transport as KcpTransport` defeated by the wrapper (counters read 0) | `ITransportDecorator` on the wrapper; `GameSessionClient.Kcp` unwraps it |
+
+Bytes and the time of each frame read are still seen by wrapping `ReadFrameAsync`, which is a
+supported use of the decorator; the cumulative totals are also in `BytesReceived` / `FramesReceived`.
+
 ## Leaving: the disconnect frame is delivered (0.48.0)
 
 `WireConnection.Leave` used to queue the `disconnect` frame and close in the same call.
@@ -626,16 +868,35 @@ dead-link timeout, and held the entity until then (rpg-factory testlab S08G).
 
 `LeaveAsync` now works in four steps:
 
-1. It sends the frame through the send queue, so the frame is sealed and written after
-   everything queued before it. Nothing queued after it is sent.
-2. It waits for the write loop to hand the frame to the transport, for at most
-   `LeaveWriteTimeoutMs` (500 ms).
+1. It writes everything still queued, in order, then the `disconnect` frame, straight to the
+   transport **on the calling thread**. It does not go through the write loop (below).
+2. Only one transport write runs at a time: the write loop and the leave share a write gate.
+   `TcpTransport` reuses one buffer per write and has no lock, so the TCP gateway connection
+   (`GatewayClient.Close` leaves it) must not start a second write while the loop's write is
+   pending. The leave takes the gate at once when no write is in flight (always so for KCP, whose
+   writes complete synchronously) and otherwise waits for that write, then writes. If the
+   transport cannot complete a write at once (TCP may not), the leave waits for its own write too.
+   Each wait is bounded by `LeaveWriteTimeoutMs` (500 ms): one for the gate, then one per
+   frame written (each queued frame and the `disconnect`). When the gate is busy (TCP only),
+   the frame is not on the wire before the first suspension, so a goodbye on the gateway
+   connection can be lost if the process exits during that wait; the socket close follows.
 3. On a transport that implements `IFlushableTransport` (KCP), it waits until the peer has
    acknowledged the frame, for at most `KcpClientSession.CloseFlushBudget`. That budget is
    `min(max(2 x RTO, 100 ms), 500 ms)`: one lost datagram, its retransmission and the
    acknowledgement, with a floor for the frame-bound ARQ timer and a cap so leaving never
    waits on a bad link.
 4. It closes.
+
+Step 1 does not use the write loop because the loop resumes on the player loop, and
+`Application.Quit` ends it: a scope disposed in the last frame queued the frame, the loop never
+ran, and the game server saw a KCP dead link instead of a leave (#182). `KcpClientSession`
+flushes on write, so the datagram is on the wire when `LeaveAsync` returns its task. The ack wait
+of step 3 needs the player loop, so on quit it is best effort: one datagram can be lost on a
+lossy link, and the server then falls back to its dead-link timeout.
+
+`NetworkClient.Dispose` leaves politely too, like `Disconnect`, so a root scope that disposes
+the client without calling `Disconnect` first still tells the server. After `Disconnect` nothing
+is connected, so a second call sends nothing.
 
 `Leave()` starts that and returns. `GameSessionClient.Leave` hands the connection over to the
 leave, which disposes it when done, so disposing the session no longer cuts it off.
@@ -655,12 +916,15 @@ transient failure into a permanent one. `NetworkClient` retries that way, up to
 The game server holds a disconnected player's entity for **30 s** (API.md,
 "Heartbeat"), so a client that comes back inside that window lands in its own
 body. `ReconnectPolicy` decides, from how the gameplay socket ended, whether to
-use that window. The table is the contract; `ReconnectPolicyTests` pins it.
+use that window. The table is the contract; `ReconnectPolicyTests` and `ReconnectDecisionTableTests` pin it. The
+table itself lives in the internal `FailureClassifier`, which `ReconnectPolicy` and the first-connect
+join loop both ask.
 
 | Session close (`DisconnectCause` / reason) | Action | First try | Budget |
 |---|---|---|---|
 | `LocalClose` — `Disconnect()`, `Dispose()`, a transfer, a superseded operation | **Never** | — | — |
-| `Kicked` — `kick`+`disconnect`, any reason (`duplicate_login` today) | **Never**: the account is playing elsewhere; coming back would evict *that* login | — | — |
+| `Kicked` with `no_sealed_session` — a `require` server refusing a client that did not seal | **Reconnect at once**: a configuration answer, not an eviction; `NetworkClient` escalates `RequireSealedSession` before it reconnects | immediately | 60 s |
+| `Kicked` — `kick`+`disconnect`, any other reason (`duplicate_login` today) | **Never**: the account is playing elsewhere; coming back would evict *that* login | — | — |
 | `ServerDisconnect` with `server_shutdown` | **Reconnect after a pause**: a drain hits every client at once, an immediate retry is a storm at a gateway still allocating the replacement | after 1 s + jitter | 60 s |
 | `ServerDisconnect` with any other reason (`duplicate_login` from a pre-`kick` build, unknown) | **Never**: the server chose to end it | — | — |
 | `PeerClosed`, `HeartbeatTimeout`, `TransportError` — NAT expiry, Wi-Fi hand-off, app suspend, dead socket | **Reconnect at once**, then back off | immediately | 60 s |
@@ -668,14 +932,14 @@ use that window. The table is the contract; `ReconnectPolicyTests` pins it.
 | **Gateway** close, `Kicked` | Session untouched (ADR-3); `_evicted` set, so the game server's kick that follows (ADR-20) is terminal | — | — |
 | **Gateway** close, any other cause | Session untouched; **not retried in place** — see below | — | — |
 
-Toggles: `ReconnectOnServerShutdown` (row 3) and `ReconnectOnConnectionLoss`
-(row 5), both on by default. Both require an `IAuthProvider`; without one there
+Toggles: `ReconnectOnServerShutdown` (the `server_shutdown` row) and `ReconnectOnConnectionLoss`
+(the `PeerClosed` row), both on by default. Both require an `IAuthProvider`; without one there
 is no credential to come back with and the policy is never consulted.
 
 **Schedule.** Round pause = `min(ReconnectDelay × 2^(round−1), ReconnectMaxDelay)`
 + `[0, RetryJitter)`; defaults 1 s, 8 s, 500 ms → 1, 2, 4, 8, 8 … A round whose
 pause would end past `ReconnectBudget` (60 s from the close) is not started, and
-`ReconnectAttempts` (8) caps the count regardless. A round in flight when the
+`ReconnectAttempts` (12) caps the count regardless. A round in flight when the
 budget expires is allowed to finish — `ConnectTimeout` and `EnterWorldTimeout`
 bound it. Why 60 s and not "inside the 30 s hold": the hold is measured from when the
 *server* notices the drop. On a client-side loss the server's own 30 s heartbeat timeout
@@ -698,6 +962,21 @@ provider with a cached, still-valid JWT answers without traffic; a cold re-auth
 is the provider's business. `NakamaAuthProvider` mints a fresh gateway token per
 call.
 
+**Initial gateway authentication also retries transient failures.** Before the
+first world entry (including a map transfer), a failed gateway dial or
+authentication classified as transient by `ReconnectPolicy.IsPermanentFailure`
+gets a fresh gateway connection and the same bounded exponential backoff, jitter,
+attempt cap and budget above. With defaults, a fast refusal can keep login in
+`Authenticating` for about one minute before failure. `ReconnectProgress` and
+`ReconnectAttemptStarted` report these retries, and a warning log records each
+failed attempt; exhaustion is logged once with the final attempt count and elapsed
+time. Permanent auth refusals, protocol-version mismatches and pinned TLS
+certificate mismatches fail immediately; cancellation stops the delay or
+connection attempt promptly. `ReconnectOnConnectionLoss = false` only disables
+session-loss reconnects and does not disable these first-connect retries. The
+client remains in `Authenticating` while it waits, so consumers can display retry
+progress during the initial login.
+
 **Stopping early.** A round that fails with one of the servers' *permanent*
 answers ends the loop at once, so the real error surfaces instead of 60 s of
 identical refusals (`ReconnectPolicy.IsPermanentFailure`):
@@ -708,6 +987,7 @@ identical refusals (`ReconnectPolicy.IsPermanentFailure`):
 | `invalid auth request` | gateway `auth_resp` | malformed auth frame: a client bug |
 | `map is not available` | gateway `enter_world_resp` | no fleet hosts the map |
 | any `InvalidOperationException` from the provider | `IAuthProvider` | no credential could be produced (Nakama refused, RPC returned no token) |
+| `TlsPinMismatchException` | `TcpTransport` TLS handshake | the gateway presented a certificate that does not match the configured pin; retrying cannot change it |
 
 Everything else — `session expired`, `rate limited`, `not authenticated`,
 `server is starting, retry shortly`, `no server available for map`,
@@ -724,9 +1004,20 @@ and, if the hold has expired, joins a body rebuilt from persisted state.
 
 **Progress.** `ReconnectProgress(ReconnectionProgress)` fires when a round is
 scheduled (attempt, cap, pause in seconds), `ReconnectAttemptStarted(int)` when
-its pause ends, `Reconnected` on landing. `State` is `Reconnecting` during the
-pauses and walks `Authenticating → Assigning → Joining` during each round;
-`IsReconnecting` is true for the whole loop.
+its pause ends, `Reconnected` on landing. These first two events also fire for
+first-connect retries (including direct-JWT connects without an auth provider);
+the client remains `Authenticating` during those pauses. During session recovery,
+`State` is `Reconnecting` during pauses and walks `Authenticating → Assigning →
+Joining` during each round; `IsReconnecting` is true for the whole loop.
+
+Reconnect lifecycle callbacks are isolated per subscriber: a faulty progress,
+attempt-start or reconnected handler is logged and cannot turn a successful join
+into another attempt. Before a retry, the previous gateway and gameplay
+connections are torn down. The same per-subscriber guard applies to snapshot,
+push, command-result, state and close notifications; these application callbacks
+do not close the transport. Failures include the exception type and stack trace,
+including when a subscriber throws `OperationCanceledException`; cancellation of
+the network operation itself remains governed by its own token.
 
 **Why the gateway link is not retried in place.** Losing the gateway socket
 while the game session is up costs only eviction notices. Re-authenticating
@@ -776,6 +1067,12 @@ real entity in the wrong place and nothing detects it; absent state is loud and
 self-repairing. A resolve failure therefore rejects the **whole** snapshot,
 records no new bindings, and triggers one `resync` — repeated requests are
 suppressed until a keyframe arrives, because a resync costs a full AOI snapshot.
+If the requested keyframe does not resolve, another request is sent after the
+configurable `NetworkSettings.KeyframeRetryInterval` (2 seconds by default),
+after processing a later snapshot. The interval must be positive; assigning zero or a negative
+value throws `ArgumentOutOfRangeException`. A full keyframe arriving at the timeout
+clears the latch before the retry check, so it does not trigger a redundant
+request.
 
 On a keyframe the handle table is cleared **before** resolving, so a handle-only
 entity on a keyframe is unresolvable rather than resolved against the previous
@@ -861,14 +1158,13 @@ snapshot: **18,208 B → 10,512 B** when the entity count is steady, and
 **10,025 B → 7,353 B** when it varies. `SnapshotPipelineReuseTests` guards the
 content, not the byte counts.
 
-Those tests are pure C# but they are **not** in `Tests~/Headless`, and cannot be
-until that project can resolve `Shared.GameLogic`. `WorldState`, `ResolvedEntity`
-and `Msg.EntitySnapshot` all name `Shared.GameLogic` types, and that assembly
-arrives as a UPM **git** dependency Unity resolves into `PackageCache` — there is
-nothing for `dotnet restore` to fetch. Adding them to the headless project fails
-to compile with `CS0246: The type or namespace name 'Shared' could not be found`.
-They run in the Editor suite, and in the scratch project below, which reaches the
-`PackageCache` copy.
+`SnapshotPipelineReuseTests` now also runs in `Tests~/Headless`. The headless
+project compiles the codec and generated protocol sources and references the
+vendored `Runtime/Plugins/Google.Protobuf.dll`. As with the prediction tests,
+`Shared.GameLogic` must be available through `SglDir`; the default points at the
+sibling server checkout, while CI checks out the package-pinned tag and passes
+`-p:SglDir=...` explicitly. For a local run, pass `-p:SglDir=<path-to-Shared.GameLogic>`
+when that sibling checkout is not present.
 
 ## Remote entity interpolation
 
@@ -1240,22 +1536,29 @@ the client kept a hand-maintained copy of the spawn default. Anything changing a
 player's speed at runtime — a buff, a mount, a slow — desynced prediction with no error
 on either side (rpg-mmo-server#91).
 
-`EntitySnapshot.Speed` and `ResolvedEntity.Speed` now carry it, on every mention
-including handle-only ones.
+`EntitySnapshot.Speed` and `ResolvedEntity.Speed` carry it as the server's *effective*
+speed (slows and roots applied).
 
-> **`speed <= 0` means "not sent", not "immobile".** proto3 elides a zero float, so a
-> server predating field 9 is indistinguishable from a stationary entity. The decode
-> path deliberately does **not** substitute a default — it passes the zero through, and
-> the fallback decision belongs to the prediction layer, where the configured default
-> actually lives. Trusting the wire value unconditionally means an old server pins the
-> predicted speed to zero and the local player stops moving.
+> **`NaN` means "not sent"; `0` means immobile; `> 0` is the speed.** Field 9 has explicit
+> presence, and the decoder maps an absent value to `float.NaN` (check with
+> `float.IsNaN`, never `==`). The decode path deliberately does **not** substitute a
+> default; the fallback decision belongs to the prediction layer, where the configured
+> default actually lives. `SetServerSpeed` adopts any finite value `>= 0` and ignores NaN,
+> negative and infinite values.
+>
+> **On a field-delta partial, `changed_fields` bit `0x0020` governs speed in both
+> encodings.** The JSON encoding writes `"speed"` on every entity, so `"speed":0` with the
+> bit clear means "unchanged", not "immobile"; the decoder turns it into NaN and the merge
+> keeps the previous value. A server that predates explicit presence sends a JSON `"speed":0` for
+> "no value"; against it a present zero now reads as immobile, so deploy the server
+> change first.
 
 **Consumed since 0.8.0.** `WorldState` carries speed into
 `Shared.GameLogic.EntitySnapshotData` (needs `sgl-v0.1.7` or newer), the binder calls
 `LocalMovePredictor.SetServerSpeed` for the local entity on every snapshot, and replay
 integrates at the server's value. `PredictionSettings.Speed` is now the **fallback**: it
 governs before the first snapshot and against a server predating field 9, and is
-superseded as soon as a positive speed arrives. `LocalMovePredictor.EffectiveSpeed`
+superseded as soon as a finite speed (zero included) arrives. `LocalMovePredictor.EffectiveSpeed`
 reports which is live.
 
 ### Rendering: the step is spread across the interval
@@ -1826,6 +2129,14 @@ Sample); empty means plaintext (the dev default). Key derivation matches Go's
 `backend/shared/transport/crypto.go` — 64 hex chars decoded verbatim, anything else stretched
 with HKDF-SHA256. A wrong key fails the CRC on both ends and every datagram is dropped, which
 is why the connect-timeout message names the key.
+Each encrypted session owns and reuses its RNG, AES transform and block scratch
+under the session lock. Disposal takes that same lock, so an in-flight packet
+cannot observe a disposed transform. KCP keeps flushed datagram buffers; the warmed headless
+Seal+Open probe is below 32 B per pair after initialization. KCP output buffers
+are borrowed only for the duration of the output callback.
+Each encrypted session owns and reuses its RNG, AES transform and block scratch
+under the session lock; synchronous KCP output reuses a per-session packet buffer.
+The warmed headless Seal+Open probe is below 32 B per pair after initialization.
 
 **Tuning** matches `KcpTuning` in the server and `backend/shared/transport/transport.go`
 exactly: `NoDelay=1, Interval=10ms, FastResend=2, NoCongestion=1, Wnd=128, MTU=1350`.
@@ -1944,6 +2255,31 @@ One wrapper class per fixture, not a generic one: Unity's serializer does not
 bind open generic types and returns a null array instead of failing.
 
 Run them from the Test Runner (EditMode, assembly `NDC.Tests.EditMode`).
+
+### Which vector files the client replays
+
+`GoldenVectorTests` replays the planar four (`vec2`, `movement`, `combat`,
+`validation`). `ClientExecutedGoldenVectorTests` replays the three more files the
+client executes, through the entry points the runtime calls:
+
+| File | Replayed through | Runtime caller |
+|---|---|---|
+| `motor3d.json` | `CharacterMotor.Step` | `LocalMovePredictor` under protocol 3 |
+| `projectile.json` | `ProjectileLogic.Spawn`, `Step`, `SweepSphere`, `SegmentCapsuleHit` | `ProjectilePredictor` |
+| `snapshot_merger.json` | `SnapshotMerger.Apply`, `Reset` | `WorldState` |
+
+Not replayed: `aoi.json` (interest management) and `hitbox_rewind.json`
+(lag-compensated hit tests). Both run on the server only; the client never
+executes those code paths. Comparison rules match the server's replays: floats
+bit-for-bit, no tolerance, and an expectation the fixture does not state is not
+asserted.
+
+This file is Unity-free, so the headless project compiles it as well: the same
+cases run in EditMode and in `dotnet test`. It reads the fixtures with the
+package's own `JsonParser` instead of `JsonUtility`, because the merger fixture
+treats an absent field and an empty one differently (`"ownerId": ""` means
+"expected absent"). The headless project takes the fixture folder from its
+`SglDir` (`$(SglDir)/GoldenVectors`, passed as assembly metadata).
 
 ### The client and the server agree bit-for-bit (since `sgl-v0.1.2`)
 

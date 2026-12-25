@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using System.Collections;
+using Cuvara.Netcode.Client;
 using NUnit.Framework;
 using UnityEngine.TestTools;
 using Cuvara.Netcode.Client;
@@ -59,12 +61,13 @@ namespace Cuvara.Netcode.Tests.Editor
             // parks on it exactly as it would park on a quiet socket.
             private readonly UniTaskCompletionSource<byte[]> _parked =
                 new UniTaskCompletionSource<byte[]>();
+            private bool _closed;
 
             public readonly List<byte[]> Written = new List<byte[]>();
 
             public string RemoteEndPoint => "scripted";
 
-            public bool IsConnected => true;
+            public bool IsConnected => !_closed;
 
             public int ReadCalls { get; private set; }
 
@@ -87,9 +90,9 @@ namespace Cuvara.Netcode.Tests.Editor
                 return UniTask.CompletedTask;
             }
 
-            public void Close() { }
+            public void Close() => _closed = true;
 
-            public void Dispose() { }
+            public void Dispose() => _closed = true;
         }
 
         private sealed class SilentLog : INetLog
@@ -97,6 +100,21 @@ namespace Cuvara.Netcode.Tests.Editor
             public void Info(string message) { }
             public void Warn(string message) { }
             public void Error(string message, Exception exception = null) { }
+        }
+
+        private sealed class CapturingLog : INetLog
+        {
+            public readonly List<string> Warnings = new List<string>();
+            public void Info(string message) { }
+            public void Warn(string message) => Warnings.Add(message);
+            public void Error(string message, Exception exception = null) { }
+        }
+
+        private sealed class FixedTransportFactory : ITransportFactory
+        {
+            private readonly ITransport _transport;
+            public FixedTransportFactory(ITransport transport) => _transport = transport;
+            public ITransport Create(TransportKind kind) => _transport;
         }
 
         private static readonly JsonWireCodec Codec = new JsonWireCodec();
@@ -247,6 +265,120 @@ namespace Cuvara.Netcode.Tests.Editor
             Assert.That(delivered, Is.Zero,
                 "a snapshot decoded after the eviction was handed to a consumer that " +
                 "believes the session is over — whatever it does with it is wrong");
+        }
+
+        [Test]
+        public void AThrowingSnapshotSubscriberDoesNotCloseTheLink()
+        {
+            var (conn, _) = Connect(Snapshot(1), Snapshot(2));
+            conn.FrameReceived += frame =>
+            {
+                if (frame.Type == MsgType.Snapshot) throw new InvalidOperationException("subscriber fault");
+            };
+            conn.Start();
+
+            Assert.That(conn.IsRunning, Is.True,
+                "a consumer exception must not be reported as a transport or protocol fault");
+            Assert.That(conn.CloseInfo, Is.Null);
+            Assert.That(conn.FramesReceived, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AThrowingSnapshotReceivedSubscriberLeavesTheGameplayLinkUp()
+        {
+            var transport = new ScriptedTransport();
+            transport.Enqueue(Inbound(MsgType.JoinTokenResp,
+                "{\"ok\":true,\"user_id\":\"test-user\",\"protocol_version\":3,\"tick_rate\":60}"));
+            transport.Enqueue(Inbound(MsgType.Snapshot, "{\"tick\":1,\"full\":true}"));
+            transport.Enqueue(Inbound(MsgType.Snapshot, "{\"tick\":2,\"full\":true}"));
+            var client = new GameSessionClient(
+                new NetworkSettings(), new FixedTransportFactory(transport), Codec, new SilentLog());
+            var delivered = 0;
+            client.SnapshotReceived += _ => throw new OperationCanceledException("snapshot consumer cancel");
+            client.SnapshotReceived += _ => delivered++;
+
+            client.JoinAsync(
+                new MapAssignment(new NetworkEndpoint("127.0.0.1", 9000), "token", TransportKind.Kcp),
+                CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.That(client.IsConnected, Is.True);
+            Assert.That(transport.IsConnected, Is.True);
+            Assert.That(delivered, Is.EqualTo(2), "later subscribers and later frames still run");
+            Assert.That(client.ServerTick, Is.EqualTo(2));
+            client.Dispose();
+        }
+
+        [Test]
+        public void FullKeyframeAtRetryBoundaryClearsLatchBeforeRetryCheck()
+        {
+            var now = 2500L;
+            var settings = new NetworkSettings { MonotonicClock = () => now };
+            var log = new CapturingLog();
+            using var client = new GameSessionClient(settings, new DefaultTransportFactory(), Codec, log);
+            SetPrivateField(client, "_awaitingKeyframe", true);
+            SetPrivateField(client, "_keyframeRequestedAtMs", 500L);
+
+            InvokeOnFrame(client, new WireFrame(MsgType.Snapshot,
+                new SnapshotMessage { Tick = 1, Full = true }, WireEncoding.Json));
+
+            Assert.That(GetPrivateField<bool>(client, "_awaitingKeyframe"), Is.False);
+            Assert.That(log.Warnings, Does.Not.Contain("keyframe resync timed out; requesting another keyframe"));
+            Assert.That(settings.KeyframeRetryInterval, Is.EqualTo(TimeSpan.FromMilliseconds(2000)));
+        }
+
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void RetryIntervalMustBePositive(int milliseconds)
+        {
+            var settings = new NetworkSettings();
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                settings.KeyframeRetryInterval = TimeSpan.FromMilliseconds(milliseconds));
+            Assert.That(settings.KeyframeRetryInterval, Is.EqualTo(TimeSpan.FromMilliseconds(2000)));
+        }
+
+        [Test]
+        public void ConfiguredRetryIntervalIsCheckedAfterDeltaSnapshot()
+        {
+            var now = 1000L;
+            var settings = new NetworkSettings
+            {
+                MonotonicClock = () => now,
+                KeyframeRetryInterval = TimeSpan.FromMilliseconds(500),
+            };
+            var log = new CapturingLog();
+            using var client = new GameSessionClient(settings, new DefaultTransportFactory(), Codec, log);
+            SetPrivateField(client, "_awaitingKeyframe", true);
+            SetPrivateField(client, "_keyframeRequestedAtMs", 500L);
+
+            InvokeOnFrame(client, new WireFrame(MsgType.Snapshot,
+                new SnapshotMessage { Tick = 1, Full = false }, WireEncoding.Json));
+
+            Assert.That(log.Warnings, Does.Contain("keyframe resync timed out; requesting another keyframe"));
+            Assert.That(GetPrivateField<bool>(client, "_awaitingKeyframe"), Is.False);
+        }
+
+        private static void InvokeOnFrame(GameSessionClient client, WireFrame frame) =>
+            typeof(GameSessionClient).GetMethod("OnFrame", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(client, new object[] { frame });
+
+        private static void SetPrivateField<T>(GameSessionClient client, string name, T value) =>
+            typeof(GameSessionClient).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(client, value);
+
+        private static T GetPrivateField<T>(GameSessionClient client, string name) =>
+            (T)typeof(GameSessionClient).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(client);
+
+        [Test]
+        public void DecodeFaultClosesTheLinkAsAProtocolError()
+        {
+            var (conn, _) = Connect(new byte[] { 0x00 });
+            conn.Start();
+
+            Assert.That(conn.IsRunning, Is.False);
+            Assert.That(conn.CloseInfo.HasValue, Is.True);
+            Assert.That(conn.CloseInfo.Value.Cause, Is.EqualTo(DisconnectCause.ProtocolError));
         }
     }
 }

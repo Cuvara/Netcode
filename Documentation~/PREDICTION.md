@@ -48,7 +48,7 @@ steering.NoteInputSent(inputTick, nowSeconds);   // PredictionClockSteering
 
 // Each NEW snapshot (world.Tick advanced), in this order:
 predictor.SeedBaseTick(world.Tick);              // once per session; later calls do nothing
-predictor.SetServerSpeed(entity.Speed);          // non-positive = not sent, ignored
+predictor.SetServerSpeed(entity.Speed);          // NaN = not sent; 0 = immobile
 steering.OnSnapshot(predictor, world.Tick, world.AckTick, nowSeconds);
 predictor.Reconcile(new Vec2(entity.X, entity.Y), world.AckTick, world.Tick, world.AckAppliedTick);
 
@@ -80,7 +80,7 @@ Against a protocol 3 server (ADR-28) every step goes through `Shared.GameLogic`'
 `CharacterMotor.Step` instead of `MovementSystem.TryMove`: planar input times speed, gravity, a
 jump honoured only when grounded, step-up onto low boxes, a slope limit, and walls — over a
 `MapGeometry`. The predicted body carries height, vertical velocity and grounded-ness. Requires
-`sgl-v0.7.0`.
+`sgl-v0.7.0` or newer (CI tests `sgl-v0.12.0`).
 
 ```csharp
 // After every join, before the first Reconcile:
