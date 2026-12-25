@@ -437,12 +437,86 @@ jobs:
           print(f'::notice::{passed}/{total} EditMode tests passed.')
           PY
 
+      # PlayMode tests for the GameObject presentation layer (driver, pool, router).
+      #
+      # This package has TWO PlayMode assemblies and only one of them may run here:
+      #   - Cuvara.Netcode.GameObjects.Tests.PlayMode   self-contained, no network.
+      #   - Cuvara.Netcode.Tests.PlayMode               needs a live backend (gateway +
+      #                                                 game server) that this job does
+      #                                                 not have, and no secrets for one.
+      # An unfiltered PlayMode run would execute the second and fail on connection
+      # errors, so the run is restricted to the first by assembly name.
+      #
+      # Same SHA-pinned action and secrets as the EditMode step above (see the pin note
+      # there). artifactsPath is separate so the EditMode assert's 'artifacts/**' glob
+      # never sees these results and the two counts cannot mix.
+      - name: Run PlayMode tests (GameObjects)
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ matrix.unityVersion }}
+          testMode: PlayMode
+          artifactsPath: artifacts-playmode
+          customParameters: -assemblyNames Cuvara.Netcode.GameObjects.Tests.PlayMode
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+          checkName: PlayMode Test Results (GameObjects)
+
+      # Same gate as the EditMode assert, for the same reason: the runner exits 0 over
+      # an empty run, so this reads the XML it produced. It reads only artifacts-playmode/
+      # and fails on zero executed tests, so a filter that matches nothing (a renamed
+      # assembly, an asmdef that stopped compiling) turns red instead of green.
+      - name: Assert PlayMode tests ran and passed
+        if: always()
+        run: |
+          python3 - << 'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob('artifacts-playmode/**/*.xml', recursive=True))
+          if not files:
+              sys.exit('::error::No PlayMode test result XML was produced. '
+                       'The runner reported nothing, so nothing was verified.')
+
+          total = passed = failed = errors = inconclusive = skipped = 0
+          for path in files:
+              try:
+                  run = ET.parse(path).getroot()
+              except ET.ParseError as exc:
+                  sys.exit(f'::error::{path} is not parseable XML: {exc}')
+              if run.tag != 'test-run':
+                  continue
+              g = lambda k: int(run.get(k) or 0)
+              total += g('total'); passed += g('passed'); failed += g('failed')
+              errors += g('errors'); inconclusive += g('inconclusive'); skipped += g('skipped')
+
+          print(f'total={total} passed={passed} failed={failed} '
+                f'errors={errors} inconclusive={inconclusive} skipped={skipped}')
+
+          if total == 0:
+              sys.exit('::error::Zero PlayMode tests were executed. A green run that ran '
+                       'nothing is not a passing run — check that the '
+                       'Cuvara.Netcode.GameObjects.Tests.PlayMode assembly still compiles '
+                       'and that the -assemblyNames filter still matches it.')
+          if failed or errors:
+              sys.exit(f'::error::{failed} failed and {errors} errored out of {total} PlayMode tests.')
+          print(f'::notice::{passed}/{total} PlayMode tests passed.')
+          PY
+
       - name: Upload test results
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-results-${{ matrix.unityVersion }}
           path: artifacts/
+
+      - name: Upload PlayMode test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playmode-test-results-${{ matrix.unityVersion }}
+          path: artifacts-playmode/
 
   # Does the package install on its own declarations alone?
   #
