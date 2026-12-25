@@ -3,7 +3,7 @@
 What `com.cuvara.netcode` supports, how far each feature goes, which configurations CI tests, which
 package versions the client pinned together, and how to report a problem.
 
-Written from the tree at **v0.57.0 plus Unreleased** (`origin/develop`, `72623a4`), the CI workflow
+Written from the tree at **v0.57.1** (`origin/develop` `72623a4` plus release prep), the CI workflow
 `.github/workflows/ci.yml`, and the consuming client `IndieRPGMMOAdventure` (`develop` `4e802cf`,
 manifest pin `https://github.com/Cuvara/Netcode.git#v0.57.0`). Where an older README or CHANGELOG line says more
 than the source does, the source wins.
@@ -80,7 +80,7 @@ v4.3.2, unchanged since v0.53.0).
 |---|---|---|---|---|
 | `validate` | Validate package | none (Node, Python) | package metadata and file checks | `package.json` has `name`, `version`, `displayName`, `description`, `unity`; `CHANGELOG.md` has an entry for the current version; every Unity-visible file has a `.meta` (`.github/scripts/check_metas.py`); lists asmdef names |
 | `headless` | Headless tests (dotnet) | none (.NET 10) | `dotnet test` on `Tests~/Headless`, with `Shared.GameLogic` checked out at the tag in `package.json` `x-manualDependencies` | the test files listed in the csproj pass; zero executed tests fails the job |
-| `samples` | Compile samples (6000.6.7f1) | 6000.6.7f1, EditMode | imports every sample declared in `package.json` (`samples`) into a bootstrapped project that also holds `com.cuvara.dots` `v0.33.0`, `sgl-v0.12.0`, VContainer, MessagePipe, and the Input System package | the samples and the `com.cuvara.dots` netcode adapter compile; samples are not run |
+| `samples` | Compile samples (6000.6.7f1) | 6000.6.7f1, EditMode | imports every sample declared in `package.json` (`samples`) into a bootstrapped project that also holds `com.cuvara.dots` `v0.35.1`, `sgl-v0.12.0`, VContainer, MessagePipe, and the Input System package | the samples and the `com.cuvara.dots` netcode adapter compile; samples are not run |
 | `test` | Unity Tests (6000.6.7f1) | 6000.6.7f1, **EditMode only** | `Tests/Editor` against the package as `file:../package`, with UniTask 2.5.11, VContainer 1.18.0, `sgl-v0.12.0` | zero executed tests, any failure or any error fails the job |
 | `install-probe` | Install probe (`bare`) | 6000.6.7f1, EditMode compile | package only, no registry | informational, may fail (`continue-on-error`) |
 | `install-probe` | Install probe (`openupm-registry-only`) | same | package plus the OpenUPM scoped registry | informational, may fail |
@@ -99,8 +99,8 @@ What is **not** tested by package CI:
 - **Other Unity versions.** Every Unity job uses `6000.6.7f1`.
 - **`sgl-v0.14.0`, the Shared.GameLogic tag the client pins on `develop`.** CI pins `sgl-v0.12.0`;
   see section 6.
-- **`com.cuvara.dots` newer than `v0.33.0`.** Only the `samples` job installs dots, at `v0.33.0`;
-  the client pins `v0.35.1`.
+- **`com.cuvara.dots` newer than `v0.35.1`.** Only the `samples` job installs dots, at `v0.35.1`;
+  the client pins the same `v0.35.1`.
 
 ### Platforms
 
@@ -139,9 +139,9 @@ contract of `sgl-v0.14.0` is **not verified** here.
 | Package | `package.json` `"unity"` | Source |
 |---------|--------------------------|--------|
 | com.cuvara.netcode `0.53.0` | `6000.6` | Netcode `07b50e3` `package.json` (canonical row) |
-| com.cuvara.netcode `0.57.0` | `6000.6` | this tree, `package.json` `"unity"` |
+| com.cuvara.netcode `0.57.1` | `6000.6` | this tree, `package.json` `"unity"` |
 
-**Unity floor is 6000.6** for this package, at `0.53.0` and at `0.57.0`: a package minor does not
+**Unity floor is 6000.6** for this package, at `0.53.0` and at `0.57.1`: a package minor does not
 support an editor below `6000.6`. The client project is on `6000.6.7f1`, and package CI runs `6000.6.7f1`.
 
 ## 6. CI pins and lag
@@ -149,12 +149,12 @@ support an editor below `6000.6`. The client project is on `6000.6.7f1`, and pac
 | Package CI | Pins | Current row | Lag | Source |
 |------------|------|-------------|-----|--------|
 | Netcode | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
-| Netcode | dots `v0.33.0` (job `samples` only) | `v0.35.0` (canonical); client `4e802cf` pins `v0.35.1` | 2 minors behind both (the client's `v0.35.1` is a patch of the same minor) | Netcode `72623a4` `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
+| Netcode | dots `v0.35.1` (job `samples` only) | `v0.35.0` (canonical); client `4e802cf` pins `v0.35.1` | Current: matches the client pin; a patch of the canonical row's minor | this tree `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
 | Netcode `package.json` | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
 
 The canonical `PACKAGE-COMPATIBILITY.md` still lists the v0.53.0 CI pins (`sgl-v0.7.0`, dots
-`v0.33.0`). The `sgl-v0.12.0` rows above are read from this tree, not copied from it. The pin moved
-in `v0.57.0`.
+`v0.33.0`). The `sgl-v0.12.0` and dots `v0.35.1` rows above are read from this tree, not copied from
+it. The sgl pin moved in `v0.57.0`; the dots pin moved in `v0.57.1`.
 
 What this means for Netcode:
 
@@ -163,7 +163,7 @@ What this means for Netcode:
   the CI pin and are not tested either.
 - The Netcode `package.json` `x-manualDependencies` entry points to `sgl-v0.12.0`. It is a manual
   dependency, not UPM-resolved, so the client manifest must pin its own `sgl-v` tag.
-- Netcode tags are cut on `develop`: `v0.57.0` is cut on `develop`; read Netcode state from
+- Netcode tags are cut on `develop`: `v0.57.1` is cut on `develop`; read Netcode state from
   `develop`, not `main`. (The canonical file records `v0.53.0` as not contained in `origin/main`
   `88278a6`; this file did not re-check `main`.)
 
@@ -203,7 +203,7 @@ the reporter to upgrade to the latest minor.
 
 Include:
 
-- Package version or git tag (for example `v0.57.0`), and whether you use the git URL or OpenUPM.
+- Package version or git tag (for example `v0.57.1`), and whether you use the git URL or OpenUPM.
 - Unity editor version (for example `6000.6.7f1`).
 - Wire encoding: Protobuf or JSON.
 - The `Shared.GameLogic` pin (`sgl-v...`) and the `com.cuvara.dots` pin, if you use them.
