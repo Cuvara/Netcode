@@ -38,8 +38,9 @@ Two things this file keeps apart:
 Paths in **Where** are relative to the package root. Paths in **Tests** are under `Tests/Editor/`
 unless stated. Tests marked *(headless)* also run in the `headless` CI job
 (`Tests~/Headless/Cuvara.Netcode.Tests.Headless.csproj` lists the files). All test files run in the
-`test` job (EditMode). The GameObject path also has PlayMode tests that the `test` job runs (see
-section 3). No test counts are given: this file does not count them.
+`test` job (EditMode). The GameObject path also has PlayMode tests; the `test` job has a filtered
+PlayMode step for them that has not run yet (see section 3). No test counts are given: this file
+does not count them.
 
 | Feature | Class | Where | Tests | Client |
 |---|---|---|---|---|
@@ -53,7 +54,7 @@ section 3). No test counts are given: this file does not count them.
 | Remote entity interpolation (`SnapshotInterpolation`, `InterpolationClock`, `InterpolationRing`, `InterpolationConfig`) | implemented, integrated in client | `Runtime/Interpolation/*.cs`, `Runtime/View/EntitySampleRing.cs` | `InterpolationCoreTests`, `InterpolationScenarioTests`, `InterpolationConfigNormalizationTests`, `RemoteInterpolationContinuityTests`, `DeferUntilBracketedTests`, `ClientStallInterpolationTests` (all *headless*) | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:215` (`InterpolationConfig.Default`) |
 | View binding (`WorldViewBinder`, `IEntityView`, `IEntityPoseView`, `StopwatchViewClock`) | implemented, integrated in client | `Runtime/View/*.cs` | `WorldViewBinderTests`, `WorldViewBinderLeadTests`, `WorldViewBinderRateGateTests` (all *headless*) | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:217` (`new WorldViewBinder(...)`) |
 | `GameObjectEntityView` | implemented, **compile-checked only** | `Runtime/View/GameObjectEntityView.cs` | none (excluded from the headless project; no Editor test names it). It is the diagnostic capsule view of the `WorldView` sample, not the supported GameObject path (next row) | not used (client view is `DotsEntityView` from `com.cuvara.dots`, `EcsSessionInstallation.cs:70`) |
-| GameObject presentation path (assemblies `Cuvara.Netcode.GameObjects`, and `Cuvara.Netcode.GameObjects.DI` behind the same VContainer gate as `Cuvara.Netcode.DI`): `NetworkWorldPresenter`, `GameObjectViewPool`, `NetworkPrefabLibrary`, `NetworkEntityViews`, `GameObjectTransformSink`, `NetworkGameEventRouter`, overlay and camera helpers, predicted projectile views, `RegisterGameObjectWorld` | implemented. Tested only for what the CI job `test` runs: the EditMode files and the filtered PlayMode run named in the Tests column (see the paragraph under the table in section 3) | `Runtime/GameObjects/**` (assembly `Cuvara.Netcode.GameObjects`), `Runtime/GameObjects.DI/**` (assembly `Cuvara.Netcode.GameObjects.DI`) | EditMode, in `Tests/Editor/GameObjects/**`: `NetworkWorldPresenterTests`, `GameObjectViewPoolTests`, `NetworkPrefabLibraryTests`, `ViewPrefabKeyTests`, `NetworkEntityViewsTests`, `GameObjectTransformSinkTests`, `NetworkGameEventRouterTests`, `GameEventRouterTests`, `NetworkAnimatorBridgeTests`, `PredictedProjectileViewsTests`, `ProjectileSpaceTests`, `CameraFollowTests`, `CameraWorldToScreenTests`, `GameObjectWorldRegistrationTests`. PlayMode, in `Tests/Runtime/GameObjects/` (assembly `Cuvara.Netcode.GameObjects.Tests.PlayMode`): `NetworkWorldPresenterPlayModeTests`, `GameObjectViewPoolPlayModeTests`, `NetworkGameEventRouterPlayModeTests`. Sample: `GameObjectStarter` (compiled by CI job `samples`, not run) | not used (the client presents through DOTS) |
+| GameObject presentation path (assemblies `Cuvara.Netcode.GameObjects`, and `Cuvara.Netcode.GameObjects.DI` behind the same VContainer gate as `Cuvara.Netcode.DI`): `NetworkWorldPresenter`, `GameObjectViewPool`, `NetworkPrefabLibrary`, `NetworkEntityViews`, `GameObjectTransformSink`, `NetworkGameEventRouter`, overlay and camera helpers, predicted projectile views, `RegisterGameObjectWorld` | implemented, **not yet tested in CI**: no CI run has executed these tests yet. The EditMode files are in the `test` job's EditMode run; the PlayMode files are **compile-checked only** (see the paragraph under the table in section 3) | `Runtime/GameObjects/**` (assembly `Cuvara.Netcode.GameObjects`), `Runtime/GameObjects.DI/**` (assembly `Cuvara.Netcode.GameObjects.DI`) | EditMode, in `Tests/Editor/GameObjects/**`: `NetworkWorldPresenterTests`, `GameObjectViewPoolTests`, `NetworkPrefabLibraryTests`, `ViewPrefabKeyTests`, `NetworkEntityViewsTests`, `GameObjectTransformSinkTests`, `NetworkGameEventRouterTests`, `GameEventRouterTests`, `NetworkAnimatorBridgeTests`, `PredictedProjectileViewsTests`, `ProjectileSpaceTests`, `CameraFollowTests`, `CameraWorldToScreenTests`, `GameObjectWorldRegistrationTests`. PlayMode, in `Tests/Runtime/GameObjects/` (assembly `Cuvara.Netcode.GameObjects.Tests.PlayMode`): `NetworkWorldPresenterPlayModeTests`, `GameObjectViewPoolPlayModeTests`, `NetworkGameEventRouterPlayModeTests`. Sample: `GameObjectStarter` (compiled by CI job `samples`, not run) | not used (the client presents through DOTS) |
 | Local movement prediction and reconciliation (`LocalMovePredictor`, `PredictionClockSteering`, `AckLatencyEstimator`, `TickRateEstimator`, `SnapshotStalenessEstimator`, `InputCadence`) | implemented, integrated in client | `Runtime/Prediction/*.cs`; model: `Documentation~/PREDICTION.md` | `LocalMovePredictorTests`, `ReconcileLeadTests`, `ReconcileAdoptionTests`, `ReconciliationDivergenceTests`, `HeldMovementParityTests`, `ClientExecutedGoldenVectorTests`, `PredictionClockRateTests`, `AckLatencyEstimatorTests`, `TickRateEstimatorTests` (all *headless*), `PredictionSurfaceContractTests` *(headless)*, `PredictionModelSelectionTests` | `Assets/Scripts/DI/DotsRegistration.cs:159` (`new LocalMovePredictor(...)`) |
 | Projectile prediction (`ProjectilePredictor`) | implemented, integrated in client | `Runtime/Prediction/ProjectilePredictor.cs` | `PredictionModelSelectionTests`, `ClientExecutedGoldenVectorTests` *(headless)* | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:648` |
 | Reconnect policy, a cause to decision table (`ReconnectPolicy`, `FailureClassifier`) | implemented, integrated in client | `Runtime/Client/ReconnectPolicy.cs`, `FailureClassifier.cs`; table: `Documentation~/NETCODE.md` | `ReconnectDecisionTableTests` *(headless)*, `FailureDecisionBaselineTests` *(headless)*, `FailureClassifierTests` *(headless)*, `ReconnectPolicyTests`, `NetworkClientRetryTests`, `NetworkClientRecoveryTests` | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:240` (subscribes `client.Reconnected`); the policy runs inside `NetworkClient` with default settings |
@@ -90,13 +91,21 @@ v4.3.2, unchanged since v0.53.0).
 | `install-probe` | Install probe (`no-vcontainer`) | same | documented install with VContainer withheld | **required**: must compile; proves `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` drop out cleanly |
 | `wire` | Generated Wire.cs matches the backend | none | `cmp` of `Runtime/Protocol/Generated/Wire.cs` with `rpg-mmo-server` `develop` | byte-identical, or the job fails with a diff |
 
-**GameObject path evidence.** The GameObject path is *tested* only for what the `test` job actually
-executes: the EditMode files in `Tests/Editor/GameObjects/**` and the filtered PlayMode run of
-`Cuvara.Netcode.GameObjects.Tests.PlayMode`. Both steps fail on zero executed tests, so a green job
-means at least one test ran in each. This file gives no counts, because a count belongs to one CI
-run and is read from that run's job log (the `PlayMode tests passed` notice), not from this file.
-Anything in the GameObject path that no test in those two sets names stays *compile-checked only*,
-and the `GameObjectStarter` sample is compiled by job `samples` and never run.
+**GameObject path evidence.** No pull request and no CI run exist yet for the change that adds the
+GameObject path, so no CI run has executed its tests. The status is:
+
+- **EditMode tests** in `Tests/Editor/GameObjects/**`: inside the `test` job's EditMode run, but no
+  CI run of that job has been observed on this branch yet.
+- **PlayMode tests** in `Tests/Runtime/GameObjects/` (assembly
+  `Cuvara.Netcode.GameObjects.Tests.PlayMode`): **compile-checked only**. The filtered PlayMode step
+  in job `test` exists, but it has not run yet.
+
+The GameObject path becomes *tested* only once a pull request CI run has executed these tests, and
+only for the tests that run executed. Both steps fail on zero executed tests, so a green `test` job
+will then mean at least one test ran in each. This file gives no counts, because a count belongs to
+one CI run and is read from that run's job log (the `PlayMode tests passed` notice), not from this
+file. Anything in the GameObject path that no test in those two sets names stays *compile-checked
+only*, and the `GameObjectStarter` sample is compiled by job `samples` and never run.
 
 What is **not** tested by package CI:
 
@@ -116,7 +125,7 @@ What is **not** tested by package CI:
 
 | Platform | Evidence | Status |
 |---|---|---|
-| Editor on Linux (`ubuntu-latest`, game-ci image) | CI jobs `test`, `samples`, `install-probe` | EditMode tests and the filtered GameObjects PlayMode tests pass; this is the only Unity platform CI runs |
+| Editor on Linux (`ubuntu-latest`, game-ci image) | CI jobs `test`, `samples`, `install-probe` | EditMode tests pass; the GameObject EditMode and PlayMode tests have no observed CI run yet (section 3). This is the only Unity platform CI runs |
 | .NET 10 on Linux | CI job `headless` | headless tests pass |
 | Android, Windows | client targets (`IndieRPGMMOAdventure/BuildConfig/base.json`: Android IL2CPP ARM64, Windows x86_64) | **client targets, not package CI.** CI builds no player |
 | Linux player | client targets (workspace `CLAUDE.md`); no Linux section in `BuildConfig/base.json` | **client target, not package CI** |

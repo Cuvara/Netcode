@@ -451,6 +451,8 @@ jobs:
       # there). artifactsPath is separate so the EditMode assert's 'artifacts/**' glob
       # never sees these results and the two counts cannot mix.
       - name: Run PlayMode tests (GameObjects)
+        # Runs even when the EditMode step failed, so one red step does not hide the other.
+        if: success() || failure()
         uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
