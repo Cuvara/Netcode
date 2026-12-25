@@ -621,7 +621,10 @@ jobs:
           UPSTREAM: https://raw.githubusercontent.com/Cuvara/rpg-mmo-server/develop/backend/gameserver-dotnet/GameServer/Net/Generated/RpgMmo/Wire/V1/Wire.cs
         run: |
           set -euo pipefail
-          curl -fsSL "${UPSTREAM}" -o /tmp/upstream-Wire.cs
+          # raw.githubusercontent.com occasionally answers 5xx/429 or drops the connection.
+          # --retry covers 408/429/5xx and timeouts; --retry-all-errors adds resets and
+          # other failures, so one network blip does not fail the drift gate.
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 120 "${UPSTREAM}" -o /tmp/upstream-Wire.cs
           echo "fetched $(wc -c < /tmp/upstream-Wire.cs) bytes"
 
       - name: Compare
