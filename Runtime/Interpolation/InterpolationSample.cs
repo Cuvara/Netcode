@@ -1,8 +1,8 @@
 namespace Cuvara.Netcode.Interpolation
 {
     /// <summary>
-    /// One received authoritative state for one entity: where it was, on which server
-    /// tick, and when the client heard about it.
+    /// One received authoritative state for one entity: where it was (X, Y and the Z height),
+    /// on which server tick, and when the client heard about it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -36,7 +36,13 @@ namespace Cuvara.Netcode.Interpolation
         /// </summary>
         public double ReceiveTime;
 
-        /// <summary>Authoritative position on the tick.</summary>
+        /// <summary>Authoritative planar position on the tick.</summary>
         public float X, Y;
+
+        /// <summary>
+        /// Authoritative height on the tick, on the server's Z axis. Zero for planar
+        /// entities, which leaves them rendering exactly as before Z existed.
+        /// </summary>
+        public float Z;
     }
 }
