@@ -194,8 +194,9 @@ namespace Samples.NetcodeE2E
         private async UniTask RunFlowAsync(CancellationToken ct)
         {
             // ---------- A3: Nakama device auth, from the client ----------
-            // Package-local auth over plain HTTP: no Nakama SDK, nothing outside this
-            // package, so the sample compiles for an external consumer.
+            // Package-local auth over HTTP(S), with a pinned certificate when TLS is
+            // used: no Nakama SDK, nothing outside this package, so the sample
+            // compiles for an external consumer.
             LoadPinnedCertificate();
             Debug.Log($"[E2E] A3 — Nakama at {nakamaScheme}://{nakamaHost}:{nakamaPort}, " +
                       $"gatewayTls={gatewayUseTls} pinned={_pinnedCertificate != null}, " +

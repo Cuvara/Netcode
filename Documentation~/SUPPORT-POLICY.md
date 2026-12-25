@@ -4,8 +4,8 @@ What `com.cuvara.netcode` supports, how far each feature goes, which configurati
 package versions the client pinned together, and how to report a problem.
 
 Written from the tree at **v0.57.0 plus Unreleased** (`origin/develop`, `72623a4`), the CI workflow
-`.github/workflows/ci.yml`, and the consuming client `IndieRPGMMOAdventure` (`develop` `27ef0bb`,
-manifest pin `https://github.com/Cuvara/Netcode.git#v0.56.0`). Where an older README or CHANGELOG line says more
+`.github/workflows/ci.yml`, and the consuming client `IndieRPGMMOAdventure` (`develop` `4e802cf`,
+manifest pin `https://github.com/Cuvara/Netcode.git#v0.57.0`). Where an older README or CHANGELOG line says more
 than the source does, the source wins.
 
 The compatibility rows in sections 4 to 7 are copied from
@@ -100,7 +100,7 @@ What is **not** tested by package CI:
 - **`sgl-v0.14.0`, the Shared.GameLogic tag the client pins on `develop`.** CI pins `sgl-v0.12.0`;
   see section 6.
 - **`com.cuvara.dots` newer than `v0.33.0`.** Only the `samples` job installs dots, at `v0.33.0`;
-  the client pins `v0.35.0`.
+  the client pins `v0.35.1`.
 
 ### Platforms
 
@@ -128,9 +128,9 @@ mean this package's CI ran that set. CI pins lag; see section 6.
 | **0.2** | `sgl-v0.10.0` | `v0.53.0` | `v0.35.0` | `v0.10.0` | **Current** |
 | 0.1 | `sgl-v0.9.0` | `v0.53.0` | `v0.35.0` | `v0.10.0` | Superseded 2026-12-09 |
 
-**The canonical matrix is behind the client.** Its refs were read on 2026-12-22. The client
-`origin/develop` (`27ef0bb`) `Packages/manifest.json` now pins `com.cuvara.netcode` `v0.56.0`,
-`com.cuvara.dots` `v0.35.0`, `com.cuvara.uitoolkit` `v0.12.0` and `sgl-v0.14.0`. No canonical row
+**The canonical matrix is behind the client.** The client refs were read on 2026-12-25: the client
+`origin/develop` (`4e802cf`) `Packages/manifest.json` now pins `com.cuvara.netcode` `v0.57.0`,
+`com.cuvara.dots` `v0.35.1`, `com.cuvara.uitoolkit` `v0.12.0` and `sgl-v0.14.0`. No canonical row
 covers that set, and this file adds none: only `PACKAGE-COMPATIBILITY.md` adds rows. The engine
 contract of `sgl-v0.14.0` is **not verified** here.
 
@@ -148,9 +148,9 @@ support an editor below `6000.6`. The client project is on `6000.6.7f1`, and pac
 
 | Package CI | Pins | Current row | Lag | Source |
 |------------|------|-------------|-----|--------|
-| Netcode | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `27ef0bb`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
-| Netcode | dots `v0.33.0` (job `samples` only) | `v0.35.0` | 2 minors | Netcode `72623a4` `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
-| Netcode `package.json` | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `27ef0bb`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
+| Netcode | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
+| Netcode | dots `v0.33.0` (job `samples` only) | `v0.35.0` (canonical); client `4e802cf` pins `v0.35.1` | 2 minors behind both (the client's `v0.35.1` is a patch of the same minor) | Netcode `72623a4` `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
+| Netcode `package.json` | `sgl-v0.12.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 2 minors ahead of the canonical row, 2 minors behind the client pin | Netcode `72623a4` `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
 
 The canonical `PACKAGE-COMPATIBILITY.md` still lists the v0.53.0 CI pins (`sgl-v0.7.0`, dots
 `v0.33.0`). The `sgl-v0.12.0` rows above are read from this tree, not copied from it. The pin moved

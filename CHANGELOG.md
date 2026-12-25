@@ -8,7 +8,7 @@
 
 ### Changed
 
-- **`Documentation~/SUPPORT-POLICY.md` refreshed for v0.57.0:** header (tree `v0.57.0`, client pin as found on `develop`), the CI table and "not tested" list (`sgl-v0.12.0` in the `samples`, `test` and `install-probe` jobs, dots `v0.33.0` in `samples`), the compatibility, Unity floor and CI pin and lag sections, and the support-window and reporting examples. The canonical `PACKAGE-COMPATIBILITY.md` rows stay as copied (As of 2026-12-22); the file now says that the client pin has moved past them.
+- **`Documentation~/SUPPORT-POLICY.md` refreshed for v0.57.0:** header (tree `v0.57.0`, client `develop` `4e802cf`, which pins netcode `v0.57.0`, dots `v0.35.1`, uitoolkit `v0.12.0` and `sgl-v0.14.0`), the CI table and "not tested" list (`sgl-v0.12.0` in the `samples`, `test` and `install-probe` jobs, dots `v0.33.0` in `samples`), the compatibility, Unity floor and CI pin and lag sections, and the support-window and reporting examples. The canonical `PACKAGE-COMPATIBILITY.md` rows stay as copied (As of 2026-12-22); the file now says that the client pin has moved past them.
 - **`Documentation~/QUICKSTART.md` timed run:** an agent ran steps 1 to 7 on Unity 6000.6.7f1 (2026-12-25) against a scratch test stack and recorded the result and per-step times in the "Timed run" section. The Editor and a Windows player both reached `Players: 2`. Step 8 is not run, and the human timed-run gate stays open.
 - **`Documentation~/QUICKSTART.md` fixes from that run:**
   - The release status note no longer says the tags are pending: `v0.57.0`, Hosting `v0.1.0` and `sgl-v0.12.0` resolve. It says the agent run used `v0.55.0` and `sgl-v0.7.0`.
@@ -21,6 +21,7 @@
 ### Fixed
 
 - `SoloVisibilityProbe` counted server enemies as a peer. It now counts remote player entities through `WorldState.CountRemotePlayers(selfId)`.
+- The `E2ECertification` sample comments in `NetcodeE2EHarness` and `TwoClientVisibilityHarness` no longer say "plain HTTP" for auth that uses a pinned certificate when TLS is used. Comment-only change.
 
 ## [0.57.0] - 2026-12-24
 
