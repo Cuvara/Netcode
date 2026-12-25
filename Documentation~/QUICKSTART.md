@@ -237,7 +237,7 @@ Blockers found by the agent run:
 
 Doc fixes from the agent run:
 
-- The release status note said the tags were pending. The tags it named now resolve, and the guide names the current ones: Netcode v0.57.1, Hosting v0.1.0 and sgl-v0.12.0.
+- The release status note said the tags were pending. The tags it named now resolve, and the guide names the current ones: Netcode v0.57.1, Hosting v0.1.0 and sgl-v0.14.0.
 - Step 3 now says that compile errors after the first install are expected until Shared.GameLogic is installed. In the run, the first install gave 267 error lines (89 distinct), all `CS0246` for the missing `Shared` types. They were gone after item 2.
 - Step 5 now says that a new project is already in **Force Text** mode, and says how to fill the two TLS fields by hand (public certificate, target host that the certificate lists).
 - Step 6 has a new item about the Nakama scheme: the **Allow downloads over HTTP** setting for `http://`, and the trusted certificate for `https://`. The Troubleshooting table has a row for each of the two errors.

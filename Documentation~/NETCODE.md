@@ -2276,17 +2276,22 @@ Not replayed, because only the server executes them:
 
 - `aoi.json` (interest management)
 - `hitbox_rewind.json` (lag-compensated hit tests)
-- `custom_fields.json` (custom entity fields)
 - the `push` kind of `command_opcodes.json` (server-to-client pushes)
+
+Not replayed yet, because the client reader is not shipped: `custom_fields.json`
+(custom entity fields). It is one fixture for the server loader and the Netcode
+client reader (ADR-36). Netcode replays its item and schema-only cases once
+`x3-netcode-reader` ships. The inventory test lists it as pending, not as
+server-only.
 
 Comparison rules match the server's replays: floats bit-for-bit, no tolerance,
 and an expectation the fixture does not state is not asserted.
 
 A golden vector inventory test lists the `GoldenVectors/*.json` files of the
 pinned Shared.GameLogic tag (`sgl-v0.14.0`). It fails when a file is neither
-replayed nor on the server-only list above. A new vector file in a later
-`sgl-v` tag therefore needs a replay or an explicit server-only entry before
-the pin moves.
+replayed, nor on the server-only list, nor on the pending list above. A new
+vector file in a later `sgl-v` tag therefore needs a replay or an explicit
+server-only or pending entry before the pin moves.
 
 This file is Unity-free, so the headless project compiles it as well: the same
 cases run in EditMode and in `dotnet test`. It reads the fixtures with the

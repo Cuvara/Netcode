@@ -97,7 +97,7 @@ What is **not** tested by package CI:
 - **Samples at runtime.** The `samples` job compiles them. Nothing runs them.
 - **Compile-checked only rows** in section 2.
 - **Other Unity versions.** Every Unity job uses `6000.6.7f1`.
-- **`sgl-v0.14.0` golden vectors beyond the replayed set.** CI pins `sgl-v0.14.0`; the vector files the client never executes (`aoi.json`, `hitbox_rewind.json`, `custom_fields.json`, and the `push` kind of `command_opcodes.json`) are not replayed. See section 6.
+- **`sgl-v0.14.0` golden vectors beyond the replayed set.** CI pins `sgl-v0.14.0`; the vector files the client never executes (`aoi.json`, `hitbox_rewind.json`, and the `push` kind of `command_opcodes.json`) are not replayed. `custom_fields.json` is not replayed yet: the client reader that shares its fixture (ADR-36, `x3-netcode-reader`) is not shipped. See section 6.
 - **`com.cuvara.dots` newer than `v0.35.1`.** Only the `samples` job installs dots, at `v0.35.1`;
   the client pins the same `v0.35.1`.
 
@@ -147,9 +147,9 @@ support an editor below `6000.6`. The client project is on `6000.6.7f1`, and pac
 
 | Package CI | Pins | Current row | Lag | Source |
 |------------|------|-------------|-----|--------|
-| Netcode | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | Netcode `72623a4` `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
+| Netcode | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | this tree `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
 | Netcode | dots `v0.35.1` (job `samples` only) | `v0.35.0` (canonical); client `4e802cf` pins `v0.35.1` | Current: matches the client pin; a patch of the canonical row's minor | this tree `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
-| Netcode `package.json` | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | Netcode `72623a4` `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
+| Netcode `package.json` | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | this tree `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
 
 The canonical `PACKAGE-COMPATIBILITY.md` still lists the v0.53.0 CI pins (`sgl-v0.7.0`, dots
 `v0.33.0`). The `sgl-v0.14.0` and dots `v0.35.1` rows above are read from this tree, not copied from

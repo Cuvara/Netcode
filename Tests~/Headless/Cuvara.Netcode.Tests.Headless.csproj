@@ -122,7 +122,7 @@
   <!-- ClientExecutedGoldenVectorTests replays motor3d, projectile and snapshot_merger, and
        CommandOpcodeGoldenVectorTests replays command_opcodes, from the GoldenVectors folder of the
        same Shared.GameLogic checkout the project compiles against; GoldenVectorInventoryTests
-       fails on any file in that folder that is neither replayed nor listed server-only. -->
+       fails on any file in that folder that is neither replayed nor listed server-only or pending. -->
   <ItemGroup>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>SglGoldenVectors</_Parameter1>
