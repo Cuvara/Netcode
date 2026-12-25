@@ -176,6 +176,8 @@ All four are imported from the Package Manager and all four need a running backe
 
 - `Documentation~/QUICKSTART.md` — "Start your game": empty project to a hosted stack in under 1 hour.
 - `Documentation~/NETCODE.md` — architecture details, wire protocol spec, and handshake sequence.
+- `Documentation~/GAMEOBJECTS.md` — GameObjects: the supported non-DOTS path (skeleton, under construction).
+- `Documentation~/decisions/` — decision records, starting with 0001 presentation contract (GameObject supported, DOTS recommended).
 
 See `Documentation~/SUPPORT-POLICY.md` for the support window, feature support classes, tested configurations, the compatibility rows from the cross-package matrix, and how to report an issue.
 
