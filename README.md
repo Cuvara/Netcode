@@ -172,11 +172,13 @@ All four are imported from the Package Manager and all four need a running backe
 | **DOTS Sample** | The full client presented with DOTS/ECS: auth, both handshake hops, replicated entities, combat, economy, a map selector and a HUD. **WASD moves the local player**, with prediction on by default — this is the one to press Play on to judge how movement feels. A built player can be aimed at any backend with `-cuvara-gateway-host` / `-cuvara-nakama-host` (or `CUVARA_*` environment variables), and several instances authenticate as several distinct Nakama users — see "Pointing a build at a backend" in `Documentation~/NETCODE.md`. |
 | **E2E Certification** | Certification rig that drives the whole flow from the client with **no signing secret**: Nakama device auth, the `gateway_token` RPC, both handshake hops, the input/snapshot loop, resync, and a reconnect inside the server's 30 s entity hold. Exposes its results as static fields so they can be asserted on rather than read off the console. |
 
+The package has more samples than this table lists. To present the world with plain GameObjects instead of DOTS, import **GameObject Starter** and read `Documentation~/GAMEOBJECTS.md`, which also explains how to choose between the GameObject path and DOTS.
+
 ## Documentation
 
 - `Documentation~/QUICKSTART.md` — "Start your game": empty project to a hosted stack in under 1 hour.
 - `Documentation~/NETCODE.md` — architecture details, wire protocol spec, and handshake sequence.
-- `Documentation~/GAMEOBJECTS.md` — GameObjects: the supported non-DOTS path (skeleton, under construction).
+- `Documentation~/GAMEOBJECTS.md` — GameObjects: the supported non-DOTS path. Choose GameObject or DOTS, set up the presenter, pools, prediction, projectiles, overlay and DI. Unreleased; see its support status.
 - `Documentation~/decisions/` — decision records, starting with 0001 presentation contract (GameObject supported, DOTS recommended).
 
 See `Documentation~/SUPPORT-POLICY.md` for the support window, feature support classes, tested configurations, the compatibility rows from the cross-package matrix, and how to report an issue.
