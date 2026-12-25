@@ -261,8 +261,10 @@ bridge.
 The predictor passed to `WorldPresenter` must be the one the binder was built with. With two
 predictors, one records inputs and is never reconciled, and the other reconciles an empty history.
 
-The predicted position reaches the transform through `TransformSinkView` and `ITransformSink`
-(`SetPosition(id, x, y, z)`), like a remote entity. The facing and the action come from the last
+The predicted position reaches the transform through `ITransformSink.SetPosition(id, x, y, z)`,
+like a remote entity. The view that writes the sink is the engine-neutral `TransformSinkView`, for
+an adapter that wraps an inner view around an `ITransformSink`, or `NetworkEntityViews` on the
+GameObject path, which writes the sink itself. The facing and the action come from the last
 snapshot and are not predicted. The local player pays none of the interpolation delay.
 
 `SessionResetGate<TSession>` is the once-per-session-object rule. It is plain C# with no engine

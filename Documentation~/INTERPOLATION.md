@@ -166,16 +166,18 @@ An interpolated remote entity reaches its transform like this:
 
 1. The binder evaluates the entity at `RenderTick` and calls
    `IEntityStateView.SetState(id, x, y, z, hp, maxHp)`. Z is interpolated like X and Y.
-2. `TransformSinkView` forwards the position to `ITransformSink.SetPosition(id, x, y, z)`. Its
-   planar `IEntityView.SetState` goes to the inner view for health only and never writes a
-   position.
+2. The view forwards the position to `ITransformSink.SetPosition(id, x, y, z)`. The view is the
+   engine-neutral `TransformSinkView`, for an adapter that wraps an inner view around an
+   `ITransformSink`, or `NetworkEntityViews` on the GameObject path, which writes the sink itself.
+   Either way, the planar `IEntityView.SetState` never writes a position.
 3. The sink writes the transform. `GameObjectTransformSink` maps wire space to Unity space as
    `(x, z + PivotHeight, y)`. `PivotHeight` defaults to `GameObjectEntityView.PivotHeight` (1.0).
    Set it to 0 for a prefab whose pivot is at its feet.
 
-Facing takes the pose path. The binder calls `IEntityPoseView.SetPose`, and `TransformSinkView`
-forwards the facing to `ITransformSink.SetFacing(id, facingBrad)`. A facing of 0 means the server
-did not send one: the sink writes nothing and the entity keeps its last facing.
+Facing takes the pose path. The binder calls `IEntityPoseView.SetPose`, and the view
+(`TransformSinkView`, or `NetworkEntityViews` on the GameObject path) forwards the facing to
+`ITransformSink.SetFacing(id, facingBrad)`. A facing of 0 means the server did not send one: the
+sink writes nothing and the entity keeps its last facing.
 
 What this means for a game:
 
@@ -185,9 +187,10 @@ What this means for a game:
 - **Anything that reads a position reads the interpolated one.** `OverlayAnchorProvider` sits on
   the sink seam, so name plates and health bars anchor to the position the entity is drawn at.
   They do not anchor to the newest snapshot, which is `TargetDelay` ahead of the picture.
-- **Despawn and respawn.** `TransformSinkView.Despawn` calls `ITransformSink.Remove(id)` before the
-  inner view releases the visual. A sink never writes to an id it does not know. A late write for
-  a removed entity is a no-op.
+- **Despawn and respawn.** `TransformSinkView.Despawn` calls
+  `ITransformSink.Remove(id)` before the inner view releases the visual. On the GameObject path,
+  `NetworkEntityViews` unregisters the id from `GameObjectTransformSink` on despawn. A sink never
+  writes to an id it does not know. A late write for a removed entity is a no-op.
 - **Sessions.** On a new session `WorldPresenter` calls `WorldViewBinder.Reset()` before the first
   feed. That restarts the render clock, the sample rings and the estimators. The first frame of a
   new session never interpolates against the old session's samples.

@@ -65,9 +65,9 @@ The GameObject adapter in `Cuvara.Netcode.GameObjects` adds the Unity side:
 ## Identity and transforms
 
 An entity is identified only by its server entity id (the `ResolvedEntity.Id` string), never by
-`GetInstanceID()`, `GetHashCode()` or a cast of Unity's `EntityId`. Every dictionary in the package
-is keyed by that string, compared ordinally, or by a `ViewPrefabKey` built from wire strings. No
-dictionary is keyed by a Unity object.
+`GetInstanceID()`, `GetHashCode()` or a cast of Unity's `EntityId`. Every presentation dictionary is
+keyed by a wire value (the entity id, the `spawn_seq` or a `ViewPrefabKey`), and none is keyed by a
+Unity object.
 
 This matters most with pooling. The pool reuses one GameObject for a different entity after a
 despawn, so an object reference says nothing about which entity an event meant. Look an entity up

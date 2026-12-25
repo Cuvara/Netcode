@@ -89,7 +89,7 @@ recommended path for large worlds. GameObject is supported.
 | Type | What it does |
 |---|---|
 | `WorldPresenter` | The frame driver. `Frame(deltaSeconds)` runs the session gate, the input send, `WorldViewBinder.Tick` and `WorldViewBinder.AdvanceFrame` in a fixed order. An adapter owns the lifecycle and calls `Frame`. It holds no copy of the order. |
-| `IPresentationSession` | The seam the presenter reads each frame: `InWorld`, the merged `World`, `UserId`, protocol version, tick rate, round trip, `SendInput` and the `Reconnected` event. `NetworkClientPresentationSession` implements it over `NetworkClient`. |
+| `IPresentationSession` | The seam the presenter reads each frame: `InWorld`, `Session` (the current session object, compared by reference), the merged `World`, `UserId`, protocol version, tick rate, round trip, `SendInput` and the `Reconnected` event. `NetworkClientPresentationSession` implements it over `NetworkClient`. |
 | `SessionResetGate<T>`, `SessionBoundary`, `ReconnectOutcome` | Begin a session exactly once per session object, whether the frame check or `Reconnected` sees it first. |
 | `InputEgress`, `IGameplayInput`, `IInputComposer`, `IInputEgressPort` | Sample input, send it, record it on the predictor. `IInputComposer` adds fields (a cast and its aim) before the send. It must not change tick, move or jump. |
 | `ITransformSink` | The one write path for an entity's transform, keyed by the server entity id. Wire space in (Z-up, facing in biased binary radians). |
