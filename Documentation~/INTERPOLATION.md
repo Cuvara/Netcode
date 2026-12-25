@@ -138,6 +138,21 @@ that sees the world tick go backwards restarts its render clock, its sample ring
 estimators by itself, and counts it in `TickLineRestarts`. A server with a lower tick line is
 then interpolated at once. Reset is still the correct call.
 
+## Height (Z) and the Unity axis mapping
+
+The server simulates in a Z-up frame: X and Y are horizontal, Z is the height of the feet.
+
+`InterpolationSample` carries Z. `SnapshotInterpolation` interpolates Z like X and Y through
+its Z-returning overloads. The XY overloads are kept and discard Z.
+
+`WorldViewBinder` hands predicted Z (local player) and interpolated Z (remote entities) to
+every view that implements `IEntityStateView`, through `SetState(id, x, y, z, hp, maxHp)`.
+`IEntityView.SetState(id, x, y, hp, maxHp)` is still called for every view.
+
+The GameObject mapping is Unity position = (server X, server Z + pivot offset, server Y).
+The pivot offset is the capsule half height (1.0). The capsule pivot is at its centre, and
+server Z is the feet.
+
 ## Edge cases
 
 | Situation | Behaviour |
