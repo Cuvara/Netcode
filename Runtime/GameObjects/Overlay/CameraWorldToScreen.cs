@@ -14,8 +14,12 @@ namespace Cuvara.Netcode.GameObjects.Overlay
     /// projected (for a nameplate, the anchor above the head); no pivot height is added here.
     /// </para>
     /// <para>
-    /// Screen space is the camera's own: pixels, origin at the bottom-left. The size is the
-    /// camera's pixel rectangle, so a camera with a partial viewport reports that rectangle.
+    /// Screen space is the camera's viewport: pixels, origin at the bottom-left of the camera's
+    /// pixel rectangle, size <see cref="ScreenWidth"/> by <see cref="ScreenHeight"/>.
+    /// <c>Camera.WorldToScreenPoint</c> returns window coordinates, so a camera with a partial
+    /// viewport has its <c>pixelRect</c> origin subtracted: the result is relative to that
+    /// rectangle and compares directly with the reported size. A full-screen camera has an origin
+    /// of zero and nothing changes.
     /// </para>
     /// </remarks>
     public sealed class CameraWorldToScreen : IWorldToScreen
@@ -53,8 +57,9 @@ namespace Cuvara.Netcode.GameObjects.Overlay
                 return false;
             }
 
-            screenX = screen.x;
-            screenY = screen.y;
+            Rect pixelRect = camera.pixelRect;
+            screenX = screen.x - pixelRect.x;
+            screenY = screen.y - pixelRect.y;
             return true;
         }
     }

@@ -30,6 +30,12 @@ namespace Cuvara.Netcode.GameObjects.Overlay
         /// <paramref name="presenter"/> is given and already initialized, the model is reset on every
         /// new session.
         /// </summary>
+        /// <remarks>
+        /// The new-session subscription is on the presenter's core as it is at this call.
+        /// <c>NetworkWorldPresenter.Initialize</c> builds a new core, so call this method again after
+        /// each <c>NetworkWorldPresenter.Initialize</c>; otherwise the model stays subscribed to the
+        /// old core and misses the next session's reset.
+        /// </remarks>
         public void Initialize(NetworkClient client, NetworkWorldPresenter presenter = null)
         {
             if (client == null)

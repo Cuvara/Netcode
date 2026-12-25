@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cuvara.Netcode.View;
+using Shared.GameLogic.Components;
 
 namespace Cuvara.Netcode.Presentation.Overlay
 {
@@ -20,6 +21,14 @@ namespace Cuvara.Netcode.Presentation.Overlay
     /// <c>new TransformSinkView(provider, provider)</c>.
     /// </para>
     /// <para>
+    /// <b>Pose passes through.</b> It also implements <see cref="IEntityPoseView"/>, so a
+    /// <see cref="TransformSinkView"/> that holds the provider as its inner view still delivers the
+    /// action and its retrigger counter to the real view behind it. <see cref="SetPose"/> tracks
+    /// nothing: it forwards unchanged to the inner view when that view implements
+    /// <see cref="IEntityPoseView"/>, and is a no-op otherwise. The facing reaches the inner sink
+    /// through <see cref="SetFacing"/>.
+    /// </para>
+    /// <para>
     /// <b>Position comes from the sink only.</b> The planar
     /// <see cref="IEntityView.SetState"/> carries a position too, but the sink is the one path
     /// that carries the height, and the one the entity is actually drawn at, so the provider
@@ -35,7 +44,7 @@ namespace Cuvara.Netcode.Presentation.Overlay
     /// Not thread-safe: the seams and <see cref="Refresh"/> are all driven from the main thread.
     /// </para>
     /// </remarks>
-    public sealed class OverlayAnchorProvider : ITransformSink, IEntityView
+    public sealed class OverlayAnchorProvider : ITransformSink, IEntityView, IEntityPoseView
     {
         private sealed class Entry
         {
@@ -53,6 +62,7 @@ namespace Cuvara.Netcode.Presentation.Overlay
         private readonly OverlayAnchorSettings _settings;
         private readonly ITransformSink _innerSink;
         private readonly IEntityView _innerView;
+        private readonly IEntityPoseView _innerPose;
         private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         private readonly List<OverlayAnchor> _anchors = new List<OverlayAnchor>();
 
@@ -72,6 +82,9 @@ namespace Cuvara.Netcode.Presentation.Overlay
             _settings = settings;
             _innerSink = innerSink;
             _innerView = innerView;
+
+            // Resolved once, like TransformSinkView resolves its optional pose companion.
+            _innerPose = innerView as IEntityPoseView;
         }
 
         /// <summary>
@@ -223,6 +236,17 @@ namespace Cuvara.Netcode.Presentation.Overlay
         /// <param name="id">The server entity id.</param>
         /// <param name="facingBrad">Wire facing in biased binary radians.</param>
         public void SetFacing(string id, uint facingBrad) => _innerSink?.SetFacing(id, facingBrad);
+
+        /// <summary>
+        /// Forwards the pose to the inner view when it implements <see cref="IEntityPoseView"/>;
+        /// the overlay tracks nothing from it.
+        /// </summary>
+        /// <param name="id">The server entity id.</param>
+        /// <param name="facingBrad">Wire facing; zero means not sent.</param>
+        /// <param name="action">The entity's action; <see cref="EntityAction.Unspecified"/> means not sent.</param>
+        /// <param name="actionSeq">The action's retrigger counter; zero means not sent.</param>
+        public void SetPose(string id, uint facingBrad, EntityAction action, uint actionSeq) =>
+            _innerPose?.SetPose(id, facingBrad, action, actionSeq);
 
         /// <summary>Forgets the id, then forwards to the inner sink.</summary>
         /// <param name="id">The server entity id.</param>

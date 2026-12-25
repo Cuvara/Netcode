@@ -110,6 +110,22 @@ namespace Cuvara.Netcode.GameObjects.Overlay.Tests.Editor
         }
 
         [Test]
+        public void PartialViewport_ResultIsRelativeToThePixelRect()
+        {
+            AssumeScreenHasSize();
+            _camera.rect = new Rect(0.25f, 0.5f, 0.5f, 0.5f);
+            Rect pixelRect = _camera.pixelRect;
+            Assume.That(pixelRect.x, Is.GreaterThan(0f), "needs a screen size to offset the viewport");
+            Assume.That(pixelRect.y, Is.GreaterThan(0f), "needs a screen size to offset the viewport");
+
+            bool ok = _projector.TryProject(0f, 5f, 0f, out float x, out float y);
+
+            Assert.That(ok, Is.True);
+            Assert.That(x, Is.EqualTo(_projector.ScreenWidth * 0.5f).Within(CenterTolerance), "straight ahead is the centre of the viewport, not of the window");
+            Assert.That(y, Is.EqualTo(_projector.ScreenHeight * 0.5f).Within(CenterTolerance));
+        }
+
+        [Test]
         public void PointBehindTheCameraDoesNotProject()
         {
             bool ok = _projector.TryProject(0f, -20f, 0f, out float x, out float y);

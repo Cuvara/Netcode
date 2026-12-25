@@ -4,6 +4,7 @@ using Cuvara.Netcode.Presentation;
 using Cuvara.Netcode.Presentation.Overlay;
 using Cuvara.Netcode.View;
 using NUnit.Framework;
+using Shared.GameLogic.Components;
 
 namespace Cuvara.Netcode.Tests.Headless.Presentation
 {
@@ -325,6 +326,41 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
         }
 
         [Test]
+        public void SetPose_ThroughATransformSinkView_ReachesAPoseAwareInnerView_AndFacingReachesTheInnerSink()
+        {
+            var log = new List<string>();
+            var provider = new OverlayAnchorProvider(new FakeProjector(), NoMargin, new LogSink(log), new PoseLogView(log));
+            var view = new TransformSinkView(provider, provider);
+
+            view.SetPose("a", 0x4000u, EntityAction.Moving, 7u);
+
+            Assert.That(log, Is.EqualTo(new[]
+            {
+                "sink.SetFacing:a:16384",
+                "view.SetPose:a:16384:Moving:7",
+            }));
+        }
+
+        [Test]
+        public void SetPose_WithAnInnerViewThatIsNotPoseAware_IsSafe()
+        {
+            var log = new List<string>();
+            var provider = new OverlayAnchorProvider(new FakeProjector(), NoMargin, new LogSink(log), new LogView(log));
+            var view = new TransformSinkView(provider, provider);
+
+            Assert.DoesNotThrow(() => view.SetPose("a", 1u, EntityAction.Idle, 1u));
+            Assert.That(log, Is.EqualTo(new[] { "sink.SetFacing:a:1" }));
+        }
+
+        [Test]
+        public void SetPose_WithoutAnInnerView_IsSafe()
+        {
+            var provider = new OverlayAnchorProvider(new FakeProjector(), NoMargin);
+
+            Assert.DoesNotThrow(() => provider.SetPose("a", 1u, EntityAction.Idle, 1u));
+        }
+
+        [Test]
         public void Refresh_InSteadyState_DoesNotAllocate()
         {
             var provider = new OverlayAnchorProvider(new FakeProjector(), NoMargin);
@@ -414,6 +450,22 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
             public void Despawn(string id) => _log.Add($"view.Despawn:{id}");
 
             public void SetState(string id, float x, float y, int hp, int maxHp) => _log.Add($"view.SetState:{id}:{hp}/{maxHp}");
+        }
+
+        private sealed class PoseLogView : IEntityView, IEntityPoseView
+        {
+            private readonly List<string> _log;
+
+            public PoseLogView(List<string> log) => _log = log;
+
+            public void Spawn(string id, bool isLocal, string type) => _log.Add($"view.Spawn:{id}:{isLocal}:{type}");
+
+            public void Despawn(string id) => _log.Add($"view.Despawn:{id}");
+
+            public void SetState(string id, float x, float y, int hp, int maxHp) => _log.Add($"view.SetState:{id}:{hp}/{maxHp}");
+
+            public void SetPose(string id, uint facingBrad, EntityAction action, uint actionSeq) =>
+                _log.Add($"view.SetPose:{id}:{facingBrad}:{action}:{actionSeq}");
         }
     }
 }

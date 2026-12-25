@@ -20,6 +20,13 @@ namespace Cuvara.Netcode.GameObjects.Overlay
     /// <para>
     /// It runs in <c>LateUpdate</c>, after <see cref="CameraFollowRig"/> moved the camera.
     /// </para>
+    /// <para>
+    /// <b>Inspector settings apply when the provider is created.</b> The height offset, screen
+    /// margin and include-local flag are read in <c>Awake</c> (and again in
+    /// <see cref="Initialize"/>), not every frame: changing them later has no effect until
+    /// <see cref="Initialize"/> creates a new provider. The camera is the exception and is resolved
+    /// each frame.
+    /// </para>
     /// </remarks>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(ExecutionOrder)]

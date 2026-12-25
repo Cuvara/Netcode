@@ -433,6 +433,27 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation.Overlay
         }
 
         [Test]
+        public void Refresh_InSteadyState_DoesNotAllocate()
+        {
+            var hud = new HudViewModel();
+            hud.SetTarget(Mob);
+            WorldState world = World(Player(60, 120), Mobile(30, 40));
+
+            hud.Refresh(world, Local, NetworkClientState.InWorld);
+            hud.Refresh(world, Local, NetworkClientState.InWorld);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+            {
+                hud.Refresh(world, Local, NetworkClientState.InWorld);
+            }
+
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(allocated, Is.EqualTo(0L));
+            Assert.That(hud.LocalHp, Is.EqualTo(60));
+            Assert.That(hud.TargetHp, Is.EqualTo(30));
+        }
+
+        [Test]
         public void Refresh_WithoutSubscribers_DoesNotThrow()
         {
             var hud = new HudViewModel();
