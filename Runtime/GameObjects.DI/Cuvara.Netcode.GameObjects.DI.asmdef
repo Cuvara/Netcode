@@ -1,0 +1,28 @@
+{
+    "name": "Cuvara.Netcode.GameObjects.DI",
+    "rootNamespace": "Cuvara.Netcode.GameObjects.DI",
+    "references": [
+        "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.GameObjects",
+        "UniTask",
+        "VContainer",
+        "Shared.GameLogic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "CUVARA_NETCODE_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "1.0.0",
+            "define": "CUVARA_NETCODE_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}
