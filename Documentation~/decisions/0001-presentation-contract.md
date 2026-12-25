@@ -50,8 +50,10 @@ rewrite of game code.
 1. **One engine-neutral presentation core.** It is plain C# in
    `Cuvara.Netcode.Runtime`, under `Runtime/Presentation/`. It owns the logic that
    both paths need: state and pose delivery, prefab resolution contracts, session
-   reset, input egress and entity events. It has no `UnityEngine` or
-   `Unity.Entities` types that the engine-neutral parts do not need.
+   reset, input egress and entity events. It references no `UnityEngine` or
+   `Unity.Entities` types, so it compiles and runs in the headless tests. It builds
+   on `WorldViewBinder`, `LocalMovePredictor` and the interpolation classes that
+   already exist and does not rewrite them.
 
 2. **Two thin adapters over that core.**
    - The GameObject adapter lives in a new assembly `Cuvara.Netcode.GameObjects`. It

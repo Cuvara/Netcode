@@ -12,8 +12,9 @@ measured yet (task G14); this section will publish the number and a decision tab
 
 ## Architecture
 
-One plain-C# presentation core in `Cuvara.Netcode.Runtime` holds binding, prediction and
-interpolation logic. The GameObject adapter and the DOTS adapter are two thin layers over it, so
+One plain-C# presentation core in `Cuvara.Netcode.Runtime` owns what both paths need: state and
+pose delivery, prefab resolution contracts, session reset, input egress and entity events. It builds
+on the existing binder, prediction and interpolation classes. The GameObject adapter and the DOTS adapter are two thin layers over it, so
 game code does not change when you switch adapters. The reasoning is in
 [the presentation contract decision record](decisions/0001-presentation-contract.md).
 
