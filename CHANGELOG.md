@@ -4,6 +4,11 @@
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2; checked in `Runtime/Protocol/WireProtocolVersion.cs`).
 
+### Fixed
+
+- `WorldPresenter.Frame` skips presentation outside the world, so cached snapshots cannot spawn views or advance prediction before the session enters the world.
+- Pooling EditMode tests use a runtime-compatible test support component, and event router lifecycle tests reset their subscription state between cases.
+
 ### Added
 
 - **GameObject-first presentation path (G0 to G8).** DOTS stays the recommended path; the GameObject path is the simpler one. Per `Documentation~/SUPPORT-POLICY.md` it is implemented but **not yet tested in CI**: no CI run has executed its tests, the EditMode files run in the `test` job, the PlayMode files are compile-checked only, and the `GameObjectStarter` sample is compiled by CI job `samples` and never run. The entity cap of the path is not measured yet.

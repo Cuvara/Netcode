@@ -225,7 +225,11 @@ the presenter builds the `InputEgress` when you call `Initialize`. The egress se
 off. `NetworkInputSender` has no `Update` of its own: the presenter drives the egress inside the
 frame order, because the input recorded must be the input sent before the binder ticks.
 
-**Frame order.** `WorldPresenter.Frame` does this each frame, in this order:
+Frames outside the world are a no-op: cached snapshots do not spawn or update views, prediction
+does not advance, and no input is sent. The first in-world frame begins the session before feeding
+the world to the binder.
+
+**Frame order.** `WorldPresenter.Frame` does this each in-world frame, in this order:
 
 1. The session gate. When the client is in the world and the session object is new, the session
    begins first (see [Reconnect and session reset](#reconnect-and-session-reset)).

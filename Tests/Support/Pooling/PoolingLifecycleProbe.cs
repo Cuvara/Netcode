@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
+using Cuvara.Netcode.GameObjects.Pooling;
 using UnityEngine;
 
-namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
+namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Support
 {
     /// <summary>
     /// Test view component. Counts every pool hook call, records what the instance looked like
     /// when the hook ran, and can mutate or throw on demand. It lives in its own file because
-    /// Unity wants a MonoBehaviour class name to match its file name.
+    /// Unity wants a MonoBehaviour class name to match its file name. The support assembly is
+    /// runtime-compatible because Unity cannot attach components from editor-only assemblies.
     /// </summary>
-    public sealed class PooledViewProbe : MonoBehaviour, IPooledViewReset
+    public sealed class PoolingLifecycleProbe : MonoBehaviour, IPooledViewReset
     {
         /// <summary>When not null, every hook call appends a line. Set by the test fixture.</summary>
         public static List<string> Sink;

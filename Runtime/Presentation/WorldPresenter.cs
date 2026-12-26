@@ -167,11 +167,11 @@ namespace Cuvara.Netcode.Presentation
             return Input;
         }
 
-        /// <summary>One rendered frame: session gate, then the feed. See the class remarks for the order.</summary>
+        /// <summary>One rendered frame while in the world: session gate, then the feed. Otherwise a no-op.</summary>
         /// <param name="deltaSeconds">Seconds since the previous frame, on the clock the binder advances by.</param>
         public void Frame(float deltaSeconds)
         {
-            if (_disposed)
+            if (_disposed || !_session.InWorld)
             {
                 return;
             }

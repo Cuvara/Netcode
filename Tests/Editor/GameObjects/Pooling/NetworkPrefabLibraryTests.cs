@@ -1,3 +1,4 @@
+using Cuvara.Netcode.GameObjects.Pooling.Tests.Support;
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -322,7 +323,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             int npcs = 0;
             foreach (var go in ChildrenOf(pool.PoolRoot))
             {
-                var label = go.GetComponent<PooledViewProbe>().Label;
+                var label = go.GetComponent<PoolingLifecycleProbe>().Label;
                 if (label == "G") goblins++;
                 else if (label == "N") npcs++;
                 else Assert.Fail("unexpected prefab label " + label);
@@ -366,7 +367,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             var viaFallback = pool.Acquire(orcKey, Vector3.zero, Quaternion.identity);
 
             Assert.IsTrue(viaFallback != null);
-            Assert.AreEqual("N", viaFallback.GetComponent<PooledViewProbe>().Label);
+            Assert.AreEqual("N", viaFallback.GetComponent<PoolingLifecycleProbe>().Label);
             Assert.AreEqual(1, pool.InstantiateCount - before, "the orc bucket is separate from the prewarmed type bucket");
             Assert.AreEqual(2, pool.GetPooledCount(npcKey));
             Assert.IsTrue(pool.TryGetKey(viaFallback, out var key));
@@ -385,7 +386,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             row.prefab = MakePrefab("new", "new");
             var inst = pool.Acquire(key, Vector3.zero, Quaternion.identity);
 
-            Assert.AreEqual("new", inst.GetComponent<PooledViewProbe>().Label);
+            Assert.AreEqual("new", inst.GetComponent<PoolingLifecycleProbe>().Label);
             Assert.AreEqual(2, pool.DestroyCount, "the two parked views of the old prefab are gone");
             Assert.AreEqual(1, pool.TotalInstanceCount);
         }

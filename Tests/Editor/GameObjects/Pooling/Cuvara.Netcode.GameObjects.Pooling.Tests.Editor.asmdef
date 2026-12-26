@@ -5,7 +5,8 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Cuvara.Netcode.Runtime",
-        "Cuvara.Netcode.GameObjects"
+        "Cuvara.Netcode.GameObjects",
+        "Cuvara.Netcode.GameObjects.Pooling.Tests.Support"
     ],
     "includePlatforms": [
         "Editor"

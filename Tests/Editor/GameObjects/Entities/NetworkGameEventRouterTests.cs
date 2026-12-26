@@ -63,6 +63,14 @@ namespace Cuvara.Netcode.GameObjects.Entities.Tests.Editor
         private int _subscribeCalls;
         private int _unsubscribeCalls;
 
+        [SetUp]
+        public void SetUpShell()
+        {
+            _subscribed.Clear();
+            _subscribeCalls = 0;
+            _unsubscribeCalls = 0;
+        }
+
         [TearDown]
         public void TearDownShell()
         {
@@ -70,11 +78,13 @@ namespace Cuvara.Netcode.GameObjects.Entities.Tests.Editor
             {
                 if (go != null)
                 {
+                    go.GetComponent<NetworkGameEventRouter>().Shutdown();
                     UnityEngine.Object.DestroyImmediate(go);
                 }
             }
 
             _created.Clear();
+            _subscribed.Clear();
         }
 
         private NetworkGameEventRouter NewShell()

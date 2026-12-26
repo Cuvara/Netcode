@@ -1,3 +1,4 @@
+using Cuvara.Netcode.GameObjects.Pooling.Tests.Support;
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -267,7 +268,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             var firstPos = new Vector3(1, 2, 3);
             var firstRot = Quaternion.Euler(0, 90, 0);
             var inst = pool.Acquire(Goblin, firstPos, firstRot);
-            var probe = inst.GetComponent<PooledViewProbe>();
+            var probe = inst.GetComponent<PoolingLifecycleProbe>();
 
             Assert.IsTrue(pool.IsAcquired(inst));
             Assert.IsTrue(inst.activeSelf);
@@ -331,19 +332,19 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
 
             CollectionAssert.AreEqual(
                 new[] { "reset.acquired:root", "reset.acquired:child", "lifecycle.acquired" },
-                PooledViewProbe.Sink);
+                PoolingLifecycleProbe.Sink);
             Assert.AreEqual(1, lifecycle.AcquiredCalls);
             Assert.AreEqual(0, lifecycle.ReleasedCalls);
             Assert.AreSame(inst, lifecycle.LastInstance);
             Assert.IsTrue(lifecycle.LastKey == Goblin);
             Assert.IsTrue(lifecycle.ActiveAtAcquire, "the host hook sees the instance activated");
 
-            PooledViewProbe.Sink.Clear();
+            PoolingLifecycleProbe.Sink.Clear();
             Assert.IsTrue(pool.Release(inst));
 
             CollectionAssert.AreEqual(
                 new[] { "reset.returned:root", "reset.returned:child", "lifecycle.released" },
-                PooledViewProbe.Sink);
+                PoolingLifecycleProbe.Sink);
             Assert.AreEqual(1, lifecycle.AcquiredCalls);
             Assert.AreEqual(1, lifecycle.ReleasedCalls);
             Assert.AreSame(inst, lifecycle.LastInstance);
@@ -364,15 +365,15 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
 
             Assert.AreEqual(0, lifecycle.AcquiredCalls);
             Assert.AreEqual(0, lifecycle.ReleasedCalls);
-            Assert.IsEmpty(PooledViewProbe.Sink);
+            Assert.IsEmpty(PoolingLifecycleProbe.Sink);
         }
 
         [Test]
         public void Hooks_ThrowingHook_IsLoggedAndDoesNotStopTheOthersOrTheCall()
         {
             var (resolver, prefab) = OneKey(Goblin, "root");
-            prefab.GetComponent<PooledViewProbe>().ThrowOnAcquire = true;
-            prefab.GetComponent<PooledViewProbe>().ThrowOnReturn = true;
+            prefab.GetComponent<PoolingLifecycleProbe>().ThrowOnAcquire = true;
+            prefab.GetComponent<PoolingLifecycleProbe>().ThrowOnReturn = true;
             AddChildProbe(prefab, "child");
             var lifecycle = new RecordingLifecycle();
             var pool = NewPool(resolver, lifecycle: lifecycle);
@@ -401,7 +402,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             var plain = Track(new GameObject("plain"));
 
             var inst = Take(pool, Goblin);
-            var probe = inst.GetComponent<PooledViewProbe>();
+            var probe = inst.GetComponent<PoolingLifecycleProbe>();
             Assert.IsTrue(Take(pool, Goblin) == null, "admission budget full");
             Assert.IsTrue(Take(pool, Key("unknown")) == null, "unresolved");
             Assert.IsFalse(pool.Release(plain), "foreign");
@@ -680,7 +681,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             resolver.Set(Goblin, prefabB);
             var fresh = Take(pool, Goblin);
 
-            Assert.AreEqual("B", fresh.GetComponent<PooledViewProbe>().Label, "the new acquire uses the new prefab");
+            Assert.AreEqual("B", fresh.GetComponent<PoolingLifecycleProbe>().Label, "the new acquire uses the new prefab");
             foreach (var old in oldParked) Assert.IsTrue(old == null, "parked instances of the old prefab are destroyed");
             Assert.AreEqual(2, pool.DestroyCount);
             Assert.AreEqual(4, pool.InstantiateCount);
@@ -688,7 +689,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             Assert.AreEqual(0, pool.PooledCount);
 
             Assert.IsTrue(oldAcquired != null, "an acquired old instance keeps running");
-            Assert.AreEqual("A", oldAcquired.GetComponent<PooledViewProbe>().Label);
+            Assert.AreEqual("A", oldAcquired.GetComponent<PoolingLifecycleProbe>().Label);
 
             Assert.IsTrue(pool.Release(oldAcquired), "the release is accepted");
             Assert.IsTrue(oldAcquired == null, "but the old-prefab instance is destroyed, not pooled");
@@ -723,7 +724,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
 
             var now = ChildrenOf(pool.PoolRoot);
             Assert.AreEqual(2, now.Count);
-            foreach (var go in now) Assert.AreEqual("B", go.GetComponent<PooledViewProbe>().Label);
+            foreach (var go in now) Assert.AreEqual("B", go.GetComponent<PoolingLifecycleProbe>().Label);
         }
 
         [Test]

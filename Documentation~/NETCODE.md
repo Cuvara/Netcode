@@ -99,7 +99,10 @@ recommended path for large worlds. GameObject is supported.
 | `IEntityAnimationReceiver`, `ActionRetriggerTracker` | The action seam and its once-per-occurrence rule (see "`action_seq` — retriggering an animation"). The tracker is per entity, not per pooled view. |
 | `PredictedProjectileTracker`, `IPredictedProjectileSink`, `PredictedProjectileEndReason`, `ProjectileExtrapolation` | Predicted and replicated projectile lifecycle (see `PREDICTION.md` and `INTERPOLATION.md`). |
 
-**Frame order.** One `WorldPresenter.Frame` does this, and the order is the same on both adapters:
+`WorldPresenter.Frame` is a no-op outside the world: cached snapshots cannot spawn or update
+views, prediction does not advance, and no input is sent. Entering the world enables the feed.
+
+**Frame order.** One in-world `WorldPresenter.Frame` does this, and the order is the same on both adapters:
 
 1. Session gate: a new session object runs `BeginSession` before the feed. `BeginSession` resets the
    binder and the predictor, selects the server's movement model and tick rate, then raises

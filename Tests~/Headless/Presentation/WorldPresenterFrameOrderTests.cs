@@ -151,8 +151,8 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
         }
 
         /// <summary>
-        /// Fails if a session begins outside the world or the egress sends there; the feed still
-        /// runs. The frame the client enters the world begins the session before its send.
+        /// Fails if a cached snapshot spawns views, advances prediction or sends input outside the
+        /// world. The first in-world frame begins the session before feeding that snapshot.
         /// </summary>
         [Test]
         public void OutOfTheWorld_NothingBeginsOrSends_TheFrameItEntersBeginsBeforeTheSend()
@@ -160,6 +160,7 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
             var rig = new PresenterRig();
             rig.EnableInput();
             rig.Join(protocol: 2, tickRate: 60);
+            rig.Snapshot(tick: 100);
             rig.Session.InWorld = false;
 
             rig.Frames(5);
@@ -167,7 +168,10 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
             Assert.That(rig.Presenter.SessionsBegun, Is.Zero);
             Assert.That(rig.Count("SessionBegan"), Is.Zero);
             Assert.That(rig.Session.Sent, Is.Empty);
-            Assert.That(rig.Count("s.RoundTripMs:80"), Is.EqualTo(5), "the feed runs every frame");
+            Assert.That(rig.View.Live, Is.Empty, "a cached snapshot must not spawn views outside the world");
+            Assert.That(rig.Count("p.Reconcile"), Is.Zero);
+            Assert.That(rig.Count(AdvanceEntry), Is.Zero);
+            Assert.That(rig.Count("s.RoundTripMs:80"), Is.Zero, "the binder is not fed outside the world");
 
             rig.Session.InWorld = true;
             rig.Log.Clear();
@@ -175,6 +179,8 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
 
             Assert.That(rig.Presenter.SessionsBegun, Is.EqualTo(1));
             AssertInOrder(rig.Log, "SessionBegan", "send:1");
+            Assert.That(rig.View.Live, Is.EquivalentTo(new[] { PresenterRig.LocalId, PresenterRig.RemoteId }),
+                "the first in-world frame presents the cached snapshot");
         }
 
         // ---- the feed ---------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+using Cuvara.Netcode.GameObjects.Pooling.Tests.Support;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -48,7 +49,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             LastKey = key;
             LastInstance = instance;
             ActiveAtAcquire = instance.activeSelf;
-            PooledViewProbe.Sink?.Add("lifecycle.acquired");
+            PoolingLifecycleProbe.Sink?.Add("lifecycle.acquired");
         }
 
         public void OnReleased(ViewPrefabKey key, GameObject instance)
@@ -57,7 +58,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             LastKey = key;
             LastInstance = instance;
             ActiveAtRelease = instance.activeSelf;
-            PooledViewProbe.Sink?.Add("lifecycle.released");
+            PoolingLifecycleProbe.Sink?.Add("lifecycle.released");
         }
     }
 
@@ -75,7 +76,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
         [SetUp]
         public void SetUpTracked()
         {
-            PooledViewProbe.Sink = new List<string>();
+            PoolingLifecycleProbe.Sink = new List<string>();
         }
 
         [TearDown]
@@ -84,7 +85,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             for (int i = _pools.Count - 1; i >= 0; i--) _pools[i].Dispose();
             _pools.Clear();
 
-            PooledViewProbe.Sink = null;
+            PoolingLifecycleProbe.Sink = null;
 
             for (int i = _objects.Count - 1; i >= 0; i--)
             {
@@ -106,13 +107,13 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
 
         /// <summary>
         /// A prefab stand-in: an inactive scene object used as the Instantiate template. With a
-        /// label it carries a <see cref="PooledViewProbe"/> on the root.
+        /// label it carries a <see cref="PoolingLifecycleProbe"/> on the root.
         /// </summary>
         protected GameObject MakePrefab(string name, string label = null)
         {
             var go = Track(new GameObject(name));
             go.SetActive(false);
-            if (label != null) go.AddComponent<PooledViewProbe>().Label = label;
+            if (label != null) go.AddComponent<PoolingLifecycleProbe>().Label = label;
             return go;
         }
 
@@ -121,7 +122,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
         {
             var child = new GameObject("child-" + label);
             child.transform.SetParent(parent.transform, false);
-            child.AddComponent<PooledViewProbe>().Label = label;
+            child.AddComponent<PoolingLifecycleProbe>().Label = label;
             return child;
         }
 
@@ -145,9 +146,9 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
             pool.Acquire(key, Vector3.zero, Quaternion.identity);
 
         /// <summary>The probe with the given label on the instance or its children.</summary>
-        protected static PooledViewProbe Probe(GameObject instance, string label)
+        protected static PoolingLifecycleProbe Probe(GameObject instance, string label)
         {
-            foreach (var probe in instance.GetComponentsInChildren<PooledViewProbe>(true))
+            foreach (var probe in instance.GetComponentsInChildren<PoolingLifecycleProbe>(true))
             {
                 if (probe.Label == label) return probe;
             }
@@ -168,7 +169,7 @@ namespace Cuvara.Netcode.GameObjects.Pooling.Tests.Editor
         /// does not read any pool counter.
         /// </summary>
         protected static int CountProbes() =>
-            UnityEngine.Object.FindObjectsByType<PooledViewProbe>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            UnityEngine.Object.FindObjectsByType<PoolingLifecycleProbe>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
 
         protected static void AssertNear(Vector3 expected, Vector3 actual)
         {
