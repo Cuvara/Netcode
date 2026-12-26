@@ -232,7 +232,7 @@ in-world frame begins a new session before feeding the world to the binder.
 
 On world exit, existing views stay frozen through reconnect, transfer and join until the next
 `BeginSession` resets the binder. After `Ended` or `Disconnected` without a new session, they stay
-until the host acts: call `presenter.Binder.Reset()` from the host's event handler to despawn them,
+until the host acts: call `presenter.Core.Binder.Reset()` (or `binder.Reset()` on the binder passed to `Initialize`) from the host's event handler to despawn them,
 or hide the world root. The client's DOTS ingress differs outside the world: it keeps feeding the
 binder, so entities absent from the world despawn there.
 

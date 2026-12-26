@@ -106,7 +106,7 @@ Entering the world enables the feed.
 
 On world exit, existing GameObject views stay frozen through reconnect, transfer and join until
 the next `BeginSession` resets the binder. After `Ended` or `Disconnected` without another session,
-the host must act to clear or hide them, for example by calling `presenter.Binder.Reset()` in its
+the host must act to clear or hide them, for example by calling `Reset()` on the `WorldViewBinder` (`NetworkWorldPresenter.Core.Binder`, or `WorldPresenter.Binder`) in its
 event handler or hiding the world root. Outside the world the client's DOTS ingress still feeds
 the binder, so entities absent from its world despawn there. The two paths share the in-world
 order below and differ outside the world.
