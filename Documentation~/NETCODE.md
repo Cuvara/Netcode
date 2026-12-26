@@ -99,8 +99,17 @@ recommended path for large worlds. GameObject is supported.
 | `IEntityAnimationReceiver`, `ActionRetriggerTracker` | The action seam and its once-per-occurrence rule (see "`action_seq` — retriggering an animation"). The tracker is per entity, not per pooled view. |
 | `PredictedProjectileTracker`, `IPredictedProjectileSink`, `PredictedProjectileEndReason`, `ProjectileExtrapolation` | Predicted and replicated projectile lifecycle (see `PREDICTION.md` and `INTERPOLATION.md`). |
 
-`WorldPresenter.Frame` is a no-op outside the world: cached snapshots cannot spawn or update
-views, prediction does not advance, and no input is sent. Entering the world enables the feed.
+Outside the world, `WorldPresenter.Frame` leaves the binder and predictor idle: cached snapshots
+cannot spawn or update views, prediction does not advance, and no input is polled or sent. It still
+steps the input egress to restart its send schedule, preventing catch-up sends on re-entry.
+Entering the world enables the feed.
+
+On world exit, existing GameObject views stay frozen through reconnect, transfer and join until
+the next `BeginSession` resets the binder. After `Ended` or `Disconnected` without another session,
+the host must act to clear or hide them, for example by calling `presenter.Binder.Reset()` in its
+event handler or hiding the world root. Outside the world the client's DOTS ingress still feeds
+the binder, so entities absent from its world despawn there. The two paths share the in-world
+order below and differ outside the world.
 
 **Frame order.** One in-world `WorldPresenter.Frame` does this, and the order is the same on both adapters:
 
@@ -126,7 +135,7 @@ How a remote entity reaches its transform is in
   presentation code does not depend on a domain reload.
 
 The GameObject adapter assembly is `Cuvara.Netcode.GameObjects`. It references
-`Cuvara.Netcode.Runtime` only. `NetworkWorldPresenter` is a MonoBehaviour that builds the
+`Cuvara.Netcode.Runtime` and `Shared.GameLogic`. `NetworkWorldPresenter` is a MonoBehaviour that builds the
 `WorldPresenter` and calls `Frame(Time.unscaledDeltaTime)` once per Unity frame.
 `GameObjectTransformSink` is the Unity-side `ITransformSink`. The pooled views, the game-event
 router and animator bridge, the projectile views and the overlay and camera drivers sit beside

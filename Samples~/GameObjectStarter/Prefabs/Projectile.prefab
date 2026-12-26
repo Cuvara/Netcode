@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GameObjectStarter::Samples.GameObjectStarter.StarterPrimitiveVisual
   shape: 0
   color: {r: 1, g: 0.55, b: 0.1, a: 1}
-  offset: {x: 0, y: 0, z: 0}
+  offset: {x: 0, y: -1, z: 0}
   scale: {x: 0.6, y: 0.6, z: 0.6}
 --- !u!114 &6300000000000000004
 MonoBehaviour:
@@ -61,4 +61,3 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ef37fd67158746cba4499eb9b23cbda2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Cuvara.Netcode.GameObjects::Cuvara.Netcode.GameObjects.Projectiles.ExtrapolatedProjectileView
-  heightOffset: 0

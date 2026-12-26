@@ -215,12 +215,16 @@ advanced along the velocity for `ageSeconds`:
   projectile whose snapshots ended (it hit, or left interest) from flying on the screen.
 - Z is advanced with X and Y.
 
-On the GameObject path, `ExtrapolatedProjectileView.Apply(position, velocity, ageSeconds)` calls it
-and writes the transform through `ProjectileSpace`. `ProjectileSpace` uses the same mapping,
-`(x, z + heightOffset, y)`. Set the view's `HeightOffset` to the sink's `PivotHeight` when a
-predicted view hands over to it, so the shot does not jump in height. A projectile view is the one
-exception to "all writes go through the sink": the game stops routing that entity type through the
-sink and feeds `Apply` from its own snapshot read.
+On the GameObject path, call
+`ExtrapolatedProjectileView.Apply(sink, id, position, velocity, ageSeconds)` after the binder, using
+the same `ITransformSink` and the registered server entity id. The helper calls
+`ProjectileExtrapolation.Evaluate` and sends the resulting wire coordinates to `sink.SetPosition`;
+it never writes a transform itself. The sink maps to `(x, z + PivotHeight, y)`, and its final
+extrapolated position supersedes the binder's interpolated position for that frame. Keep the id
+registered so facing updates still reach the view. The game supplies position, velocity and age
+from its snapshot read. Predicted views use `ProjectileSpace` without a pivot offset; align the
+authoritative prefab's visual child with that wire-space centre for a seamless handover (the
+starter projectile's child offset is -1 for the sink's default pivot height of 1).
 
 ## Edge cases
 

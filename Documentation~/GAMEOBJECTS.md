@@ -225,13 +225,20 @@ the presenter builds the `InputEgress` when you call `Initialize`. The egress se
 off. `NetworkInputSender` has no `Update` of its own: the presenter drives the egress inside the
 frame order, because the input recorded must be the input sent before the binder ticks.
 
-Frames outside the world are a no-op: cached snapshots do not spawn or update views, prediction
-does not advance, and no input is sent. The first in-world frame begins the session before feeding
-the world to the binder.
+Frames outside the world leave the binder and predictor idle: cached snapshots do not spawn or
+update views, prediction does not advance, and no input is polled or sent. The input egress still
+observes the frame to restart its send schedule, preventing catch-up sends on re-entry. The first
+in-world frame begins a new session before feeding the world to the binder.
+
+On world exit, existing views stay frozen through reconnect, transfer and join until the next
+`BeginSession` resets the binder. After `Ended` or `Disconnected` without a new session, they stay
+until the host acts: call `presenter.Binder.Reset()` from the host's event handler to despawn them,
+or hide the world root. The client's DOTS ingress differs outside the world: it keeps feeding the
+binder, so entities absent from the world despawn there.
 
 **Frame order.** `WorldPresenter.Frame` does this each in-world frame, in this order:
 
-1. The session gate. When the client is in the world and the session object is new, the session
+1. The session gate. When the session object is new, the session
    begins first (see [Reconnect and session reset](#reconnect-and-session-reset)).
 2. `InputEgress.Step`: sample, send, record on the predictor.
 3. `WorldViewBinder.Tick` with the session's world and local user id.
@@ -242,8 +249,10 @@ the world to the binder.
 `Time.timeScale` does not change how fast a snapshot interval is consumed.
 
 **Z and the pivot.** Position comes through the sink as `(x, z + PivotHeight, y)`. If your prefab
-pivot is at its feet, set `PivotHeight` to 0. Use the same offset on `ExtrapolatedProjectileView`
-and `ProjectileSpace` so a predicted view and the server's view line up at handover.
+pivot is at its feet, set `PivotHeight` to 0. `ExtrapolatedProjectileView` uses this same sink and
+pivot. Predicted projectiles use `ProjectileSpace` with no pivot offset; align the authoritative
+prefab's visual child with that wire-space centre so handover does not jump in height. The starter
+projectile prefab offsets its visual child by -1 to cancel the sink's default pivot height of 1.
 
 ## Game events and animation
 
@@ -314,9 +323,12 @@ its `spawn_seq` at 1 in a new session, so call `Clear()` on the views when a ses
 
 **Authoritative projectiles** are the server's projectile entities. The transform sink writes an
 interpolated position, which draws a fast projectile an interpolation delay behind its real path.
-Put `ExtrapolatedProjectileView` on the projectile prefab, remove the projectile id from the sink
-(`GameObjectTransformSink.Unregister(id)`) right after the spawn, and each frame call
-`Apply(position, velocity, ageSeconds)` with the replicated position and velocity. The
+Put `ExtrapolatedProjectileView` on the projectile prefab and keep its server entity id registered
+with the sink, so binder-facing updates still work. After the binder each frame, call
+`Apply(sink, id, position, velocity, ageSeconds)` with the same `ITransformSink` and the replicated
+position and velocity. The helper computes an extrapolated wire position and passes it to
+`sink.SetPosition`; the sink owns every transform write, including axis mapping and pivot height.
+This final sink write supersedes the binder's interpolated position for that frame. The
 extrapolation is capped at `ProjectileExtrapolation.MaxSeconds` (0.25 s), so a projectile whose
 snapshots stopped does not keep flying. `ProjectileSpace.ToUnity` maps a wire point to Unity space.
 
@@ -433,18 +445,16 @@ README lists these limits.
 
 ## Limitations and support status
 
-The GameObject path is **implemented, not yet tested in CI**. No CI run has executed its tests
-yet. This is the status from [SUPPORT-POLICY.md](SUPPORT-POLICY.md):
+The GameObject path is **tested in CI**. PR [236](https://github.com/Cuvara/Netcode/pull/236), run
+[51909603627](https://github.com/Cuvara/Netcode/actions/runs/51909603627) passed 1859/1859 EditMode
+and 21/21 GameObject PlayMode tests. This is the status from [SUPPORT-POLICY.md](SUPPORT-POLICY.md):
 
-- **EditMode tests** in `Tests/Editor/GameObjects/**` are in the `test` job's EditMode run. No CI
-  run of that job has been observed on this branch yet.
+- **EditMode tests** in `Tests/Editor/GameObjects/**` ran in the `test` job's EditMode run.
 - **PlayMode tests** in `Tests/Runtime/GameObjects/` (assembly
-  `Cuvara.Netcode.GameObjects.Tests.PlayMode`) are **compile-checked only**. The filtered PlayMode
-  step in the `test` job exists and has not run yet.
+  `Cuvara.Netcode.GameObjects.Tests.PlayMode`) ran in the `test` job's filtered PlayMode step.
 - **The GameObject Starter sample** is compiled by the `samples` job and never run.
-- The path becomes *tested* only after a pull request CI run has executed these tests, and only
-  for the tests that run executed. Anything no test names stays compile-checked only. This guide
-  gives no test counts, because a count belongs to one CI run.
+- The *tested* status covers only the tests that run executed. Anything no test names stays
+  compile-checked only. The counts above belong to that specific run.
 - **`GameObjectEntityView`** (`Runtime/View/`) is a diagnostic capsule view used by the `WorldView`
   sample. It is compile-checked only and is not the supported GameObject path. Use
   `NetworkEntityViews`.

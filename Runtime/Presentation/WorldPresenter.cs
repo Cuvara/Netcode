@@ -12,10 +12,16 @@ namespace Cuvara.Netcode.Presentation
     /// <see cref="Frame"/>; they hold no copy of the order.
     /// </summary>
     /// <remarks>
-    /// <para><b>Frame order.</b> One <see cref="Frame"/> does exactly this:</para>
+    /// <para>
+    /// Outside the world, <see cref="Frame"/> only steps the input egress to restart its schedule;
+    /// it polls no input, sends nothing and leaves the binder and predictor idle. Existing views
+    /// stay frozen until the next BeginSession. A host can call <see cref="WorldViewBinder.Reset"/>
+    /// on <see cref="Binder"/> on Ended or Disconnected, or hide the world root.
+    /// </para>
+    /// <para><b>Frame order.</b> One in-world <see cref="Frame"/> does exactly this:</para>
     /// <list type="number">
     /// <item><description>
-    /// <b>Session gate.</b> <c>gate.Tick(session.InWorld, session.Session, BeginSession, Feed)</c>.
+    /// <b>Session gate.</b> <c>gate.Tick(true, session.Session, BeginSession, Feed)</c>.
     /// While in the world, a session object not yet begun runs <c>BeginSession</c> BEFORE the feed,
     /// so the first frame of a new session never meets the old session's binder or predictor state.
     /// </description></item>
@@ -43,8 +49,9 @@ namespace Cuvara.Netcode.Presentation
     /// <para>
     /// <b>Why this order.</b> It is the order of the client's DOTS path
     /// (<c>EcsSessionInstallation.Tick</c>, <c>OnSessionBegan</c>, <c>ApplyServerProtocol</c> and
-    /// <c>TickIngress</c> in IndieRPGMMOAdventure), so a GameObject game and a DOTS game present
-    /// the same session the same way:
+    /// <c>TickIngress</c> in IndieRPGMMOAdventure) for in-world frames. Outside the world the DOTS
+    /// ingress keeps feeding the binder, so absent entities despawn there; this presenter holds
+    /// the last views instead. The shared in-world order matters because:
     /// </para>
     /// <list type="bullet">
     /// <item><description>
@@ -97,7 +104,7 @@ namespace Cuvara.Netcode.Presentation
 
         /// <summary>Creates the presenter and subscribes to the session's <c>Reconnected</c> event.</summary>
         /// <param name="session">The session seam read every frame; required.</param>
-        /// <param name="binder">The binder fed every frame; required.</param>
+        /// <param name="binder">The binder fed every in-world frame; required.</param>
         /// <param name="predictor">
         /// The predictor <paramref name="binder"/> was built with, or null for no prediction. Reset
         /// and given the server's model and tick rate at every session start, and handed to the
@@ -116,7 +123,7 @@ namespace Cuvara.Netcode.Presentation
             _session.Reconnected += _onReconnected;
         }
 
-        /// <summary>The binder fed every frame.</summary>
+        /// <summary>The binder fed every in-world frame.</summary>
         public WorldViewBinder Binder => _binder;
 
         /// <summary>The predictor reset at every session start, or null.</summary>
@@ -167,17 +174,26 @@ namespace Cuvara.Netcode.Presentation
             return Input;
         }
 
-        /// <summary>One rendered frame while in the world: session gate, then the feed. Otherwise a no-op.</summary>
+        /// <summary>
+        /// One in-world frame: session gate, then the feed. Outside the world, only restart the
+        /// input schedule without polling or sending; the binder and predictor remain idle.
+        /// </summary>
         /// <param name="deltaSeconds">Seconds since the previous frame, on the clock the binder advances by.</param>
         public void Frame(float deltaSeconds)
         {
-            if (_disposed || !_session.InWorld)
+            if (_disposed)
             {
                 return;
             }
 
+            if (!_session.InWorld)
+            {
+                Input?.Step();
+                return;
+            }
+
             _frameDelta = deltaSeconds;
-            _gate.Tick(_session.InWorld, _session.Session, _beginSession, _feed);
+            _gate.Tick(true, _session.Session, _beginSession, _feed);
         }
 
         /// <summary>Unsubscribes from <c>Reconnected</c>. Idempotent; <see cref="Frame"/> is a no-op afterwards.</summary>

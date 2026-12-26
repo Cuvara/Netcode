@@ -26,11 +26,10 @@ namespace Samples.GameObjectStarter
     /// position from <see cref="OverlayAnchorProvider.SetPosition"/>, so both are called here.
     /// </para>
     /// <para>
-    /// <b>Projectiles leave the transform sink.</b> The sink writes an interpolated position, which
-    /// draws a fast projectile an interpolation delay behind its real path. For the
-    /// <c>"projectile"</c> type this view unregisters the id from the sink right after the spawn,
-    /// and <see cref="GameObjectStarterClient"/> moves the view each frame with
-    /// <c>ExtrapolatedProjectileView.Apply</c> from the replicated position and velocity instead.
+    /// <b>Projectiles stay on the transform sink.</b> After the binder writes its interpolated
+    /// position, <see cref="GameObjectStarterClient"/> calls <c>ExtrapolatedProjectileView.Apply</c>
+    /// with that same sink and the replicated position and velocity. The final position is
+    /// extrapolated; the id stays registered so binder-facing updates still reach the view.
     /// </para>
     /// <para>
     /// Everything is keyed by the server entity id string, never by a Unity object.
@@ -50,7 +49,6 @@ namespace Samples.GameObjectStarter
 
         private readonly NetworkEntityViews _entities;
         private readonly OverlayAnchorProvider _overlay;
-        private readonly GameObjectTransformSink _sink;
         private readonly GameObjectViewPool _pool;
         private readonly ViewPrefabKey _nameplateKey;
         private readonly Action<NetworkEntity, ResolvedGameEvent, GameEventRole> _onGameEvent;
@@ -59,21 +57,18 @@ namespace Samples.GameObjectStarter
 
         /// <param name="entities">The package's entity views; required.</param>
         /// <param name="overlay">The overlay provider of the scene's <c>OverlayAnchorDriver</c>; required.</param>
-        /// <param name="sink">The sink <paramref name="entities"/> writes through; required.</param>
         /// <param name="pool">The pool the name plates come from; required.</param>
         /// <param name="nameplateKey">Prefab key of the name plate.</param>
         /// <param name="onGameEvent">Called for every game event a spawned entity receives; may be null.</param>
         public StarterWorldView(
             NetworkEntityViews entities,
             OverlayAnchorProvider overlay,
-            GameObjectTransformSink sink,
             GameObjectViewPool pool,
             ViewPrefabKey nameplateKey,
             Action<NetworkEntity, ResolvedGameEvent, GameEventRole> onGameEvent)
         {
             _entities = entities ?? throw new ArgumentNullException(nameof(entities));
             _overlay = overlay ?? throw new ArgumentNullException(nameof(overlay));
-            _sink = sink ?? throw new ArgumentNullException(nameof(sink));
             _pool = pool ?? throw new ArgumentNullException(nameof(pool));
             _nameplateKey = nameplateKey;
             _onGameEvent = onGameEvent;
@@ -114,8 +109,7 @@ namespace Samples.GameObjectStarter
 
             if (extras.IsProjectile)
             {
-                // The client moves this view itself, from position and velocity.
-                _sink.Unregister(id);
+                // The client applies the extrapolated position through the same sink after the binder.
                 _projectiles.Add(id);
             }
             else if (_nameplateKey.IsValid)

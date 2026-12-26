@@ -287,7 +287,7 @@ namespace Samples.GameObjectStarter
             // capsule), which is the sink's default.
             _sink = new GameObjectTransformSink();
             _entityViews = new NetworkEntityViews(_pool, new NetworkEntityRegistry(), _sink, _worldRoot);
-            _worldView = new StarterWorldView(_entityViews, overlay.Provider, _sink, _pool, NameplateKey, OnEntityGameEvent);
+            _worldView = new StarterWorldView(_entityViews, overlay.Provider, _pool, NameplateKey, OnEntityGameEvent);
 
             // Prediction refuses to run without a tick rate, a speed and bounds. The tick rate here
             // is only the fallback: the presenter applies the server's advertised rate at every
@@ -611,7 +611,7 @@ namespace Samples.GameObjectStarter
                     _projectileSamples[id] = sample;
                 }
 
-                view.Apply(new Vec3(e.X, e.Y, e.Z), new Vec3(e.VelX, e.VelY, e.VelZ), now - sample.Since);
+                view.Apply(_sink, id, new Vec3(e.X, e.Y, e.Z), new Vec3(e.VelX, e.VelY, e.VelZ), now - sample.Since);
             }
 
             if (_projectileSamples.Count > ids.Count)

@@ -51,7 +51,7 @@ The prefabs hold no mesh or material. `StarterPrimitiveVisual` builds a coloured
 
 F sends ability id 4 with an aim point and a `spawn_seq`. Id 4 is the placeholder "Fire Bolt" in `rpg-mmo-server/backend/content/abilities.json` (speed 20, radius 0.3, range 25). The projectile fields on `GameObjectStarterClient` must match the server's content. A cast the server refuses, for example because of the cooldown, gets no projectile entity. Its prediction ends as `unconfirmed` after one second.
 
-The server's projectile entity is not drawn through the transform sink. The sink writes an interpolated position, which draws a fast projectile behind its real path. `StarterWorldView` removes the projectile id from the sink, and the client moves the view with `ExtrapolatedProjectileView.Apply` from the replicated position and velocity.
+The server's projectile entity stays registered with the transform sink for position and facing. After the binder's interpolated write, the client calls `ExtrapolatedProjectileView.Apply(sink, id, position, velocity, ageSeconds)` with the replicated position and velocity. The helper passes the extrapolated wire position to that same sink, which owns the final transform write. The projectile prefab's visual child has a -1 height offset to cancel the sink's default pivot height of 1 and align with the predicted shot at handover.
 
 ## Reconnect
 

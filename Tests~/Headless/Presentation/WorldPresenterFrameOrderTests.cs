@@ -183,6 +183,37 @@ namespace Cuvara.Netcode.Tests.Headless.Presentation
                 "the first in-world frame presents the cached snapshot");
         }
 
+        [TestCase(7)]
+        [TestCase(9)]
+        public void LeavingAndReenteringTheWorld_RestartsInputCadenceWithoutACatchUpBurst(int gapFrames)
+        {
+            var rig = new PresenterRig();
+            rig.EnableInput();
+            rig.Join(protocol: 2, tickRate: 60);
+            rig.Snapshot(tick: 100);
+            rig.Frame();
+            Assert.That(rig.Session.Sent.Count, Is.EqualTo(1));
+
+            // Two to three 20 Hz send periods, shorter than the stalled-client resync window.
+            rig.Session.InWorld = false;
+            rig.Log.Clear();
+            rig.Frames(gapFrames);
+            Assert.That(rig.Session.Sent.Count, Is.EqualTo(1));
+            Assert.That(rig.Log, Is.Empty, "the binder and predictor remain idle outside the world");
+
+            rig.Session.InWorld = true;
+            var sendsPerFrame = new int[5];
+            for (var i = 0; i < sendsPerFrame.Length; i++)
+            {
+                var before = rig.Session.Sent.Count;
+                rig.Frame();
+                sendsPerFrame[i] = rig.Session.Sent.Count - before;
+            }
+
+            Assert.That(sendsPerFrame, Is.EqualTo(new[] { 1, 0, 0, 0, 1 }),
+                "re-entry starts a fresh schedule rather than sending on consecutive frames");
+        }
+
         // ---- the feed ---------------------------------------------------------------------------
 
         /// <summary>Fails if the binder's round trip is not refreshed from the session every frame.</summary>
