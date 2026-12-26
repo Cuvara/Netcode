@@ -446,7 +446,7 @@ README lists these limits.
 ## Limitations and support status
 
 The GameObject path is **tested in CI**. PR [236](https://github.com/Cuvara/Netcode/pull/236), run
-[51909603627](https://github.com/Cuvara/Netcode/actions/runs/51909603627) passed 1859/1859 EditMode
+[51912487823](https://github.com/Cuvara/Netcode/actions/runs/51912487823) passed 1861/1861 EditMode
 and 21/21 GameObject PlayMode tests. This is the status from [SUPPORT-POLICY.md](SUPPORT-POLICY.md):
 
 - **EditMode tests** in `Tests/Editor/GameObjects/**` ran in the `test` job's EditMode run.
