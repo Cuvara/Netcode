@@ -419,6 +419,212 @@ namespace Cuvara.Netcode.Tests.Editor
                 "the segment the clock is actually in, not the newest pair");
         }
 
+        // ------------------------------------------------------------------ height (Z)
+
+        private static InterpolationSample SampleXYZ(long tick, float x, float y, float z) =>
+            new InterpolationSample { Tick = tick, X = x, Y = y, Z = z };
+
+        [Test]
+        public void Z_RoundTripsThroughASample()
+        {
+            // Expected first: a quarter of the way from Z 2 to Z 6 is 3.
+            const float expectedZ = 3f;
+
+            var ok = SnapshotInterpolation.EvaluateAt3D(
+                new ArrayBuffer(SampleXYZ(10, 0f, 0f, 2f), SampleXYZ(11, 10f, 20f, 6f)),
+                10.25, Nominal, Config, out var x, out var y, out float z);
+
+            Assert.That(ok, Is.True);
+            Assert.That(z, Is.EqualTo(expectedZ).Within(1e-4f), "a bracketed render tick must return the lerped Z");
+            Assert.That(x, Is.EqualTo(2.5f).Within(1e-4f), "Z must not disturb X");
+            Assert.That(y, Is.EqualTo(5f).Within(1e-4f), "Z must not disturb Y");
+        }
+
+        [Test]
+        public void ASamplePushedThroughTheRing_KeepsItsZ()
+        {
+            var ring = new EntitySampleRing(4);
+            ring.TryPush(SampleXYZ(1, 0f, 0f, 1.5f));
+            ring.TryPush(SampleXYZ(2, 0f, 0f, 3.5f));
+
+            SnapshotInterpolation.EvaluateAt3D(
+                new EntitySampleBuffer(ring), 1.5, Nominal, Config, out _, out _, out float z);
+
+            Assert.That(z, Is.EqualTo(2.5f).Within(1e-4f), "the ring must carry Z with the rest of the sample");
+        }
+
+        [Test]
+        public void APlanarEntityKeepsZeroZ()
+        {
+            SnapshotInterpolation.EvaluateAt3D(
+                new ArrayBuffer(Sample(10, 0f, 0f), Sample(11, 10f, 20f)),
+                10.5, Nominal, Config, out _, out _, out float z);
+
+            Assert.That(z, Is.EqualTo(0f), "samples that never set Z must stay at Z 0, as before Z existed");
+        }
+
+        [Test]
+        public void AJumpArc_ReturnsTheLerpedZAtEveryRenderTickBetweenSamples()
+        {
+            // Server Z over six ticks: up, apex plateau, down. X advances 10 per tick so the
+            // test would notice Z being read from the wrong segment.
+            var buffer = new ArrayBuffer(
+                SampleXYZ(10, 0f, 0f, 0f),
+                SampleXYZ(11, 10f, 0f, 4f),
+                SampleXYZ(12, 20f, 0f, 6f),
+                SampleXYZ(13, 30f, 0f, 6f),
+                SampleXYZ(14, 40f, 0f, 4f),
+                SampleXYZ(15, 50f, 0f, 0f));
+
+            // (render tick, expected Z) written out by hand, not computed.
+            (double Tick, float Z)[] expected =
+            {
+                (10.0, 0f),
+                (10.25, 1f),
+                (10.5, 2f),
+                (11.0, 4f),
+                (11.25, 4.5f),
+                (11.5, 5f),
+                (12.0, 6f),
+                (12.5, 6f),
+                (13.0, 6f),
+                (13.5, 5f),
+                (13.75, 4.5f),
+                (14.0, 4f),
+                (14.5, 2f),
+                (14.75, 1f),
+                (15.0, 0f),
+            };
+
+            foreach (var (tick, expectedZ) in expected)
+            {
+                SnapshotInterpolation.EvaluateAt3D(buffer, tick, Nominal, Config, out var x, out _, out float z);
+
+                Assert.That(z, Is.EqualTo(expectedZ).Within(1e-4f),
+                    $"at render tick {tick:F2} the jump arc must read Z {expectedZ:F2}, got {z:F4}");
+                Assert.That(x, Is.EqualTo((float)((tick - 10.0) * 10.0)).Within(1e-3f),
+                    $"X at render tick {tick:F2} must keep following its own segment");
+            }
+        }
+
+        [Test]
+        public void ZIsHeldWhileTheBufferCannotBracket()
+        {
+            SnapshotInterpolation.EvaluateAt3D(
+                new ArrayBuffer(SampleXYZ(10, 1f, 2f, 7f)), 99.0, Nominal, Config,
+                out _, out _, out var single, out var singleHolding);
+            SnapshotInterpolation.EvaluateAt3D(
+                new ArrayBuffer(SampleXYZ(10, 1f, 2f, 7f), SampleXYZ(11, 3f, 4f, 9f)), 5.0, Nominal, Config,
+                out _, out _, out var before, out var beforeHolding);
+
+            Assert.That(single, Is.EqualTo(7f), "one sample is a height, not a direction");
+            Assert.That(singleHolding, Is.True);
+            Assert.That(before, Is.EqualTo(7f), "before the oldest sample Z holds at the oldest, like X and Y");
+            Assert.That(beforeHolding, Is.True);
+        }
+
+        [Test]
+        public void PastTheNewestSample_ZIsCarriedAndCappedLikeXAndY()
+        {
+            var config = Config;
+            var buffer = new ArrayBuffer(SampleXYZ(10, 0f, 0f, 0f), SampleXYZ(11, 10f, 0f, 10f));
+
+            SnapshotInterpolation.EvaluateAt3D(buffer, 11.5, Nominal, config, out var carriedX, out _, out float carriedZ);
+            SnapshotInterpolation.EvaluateAt3D(buffer, 13.0, Nominal, config, out var cappedX, out _, out float cappedZ);
+
+            Assert.That(carriedZ, Is.EqualTo(15f).Within(1e-3f), "half a tick past the newest carries half a segment of Z");
+            Assert.That(carriedZ, Is.EqualTo(carriedX).Within(1e-4f), "Z and X share one rule, so equal deltas give equal results");
+            Assert.That(cappedZ, Is.EqualTo(10f + 10f * (config.MaxExtrapolation / Nominal)).Within(1e-3f),
+                "Z extrapolation must stop at the same cap as X");
+            Assert.That(cappedZ, Is.EqualTo(cappedX).Within(1e-4f));
+        }
+
+        [Test]
+        public void TheSpeedGuardIgnoresZ_ASteepFallIsNotATeleport()
+        {
+            var config = Config;
+            config.MaxExtrapolationSpeed = 100.0;
+
+            // Planar speed 0, vertical speed 150 u/s. A fall, not a teleport: Z is carried.
+            SnapshotInterpolation.EvaluateAt3D(
+                new ArrayBuffer(SampleXYZ(10, 5f, 5f, 0f), SampleXYZ(11, 5f, 5f, 10f)), 11.5, Nominal, config,
+                out var x, out var y, out float z);
+
+            Assert.That(z, Is.EqualTo(15f).Within(1e-3f), "vertical motion must not trip the planar teleport guard");
+            Assert.That(x, Is.EqualTo(5f));
+            Assert.That(y, Is.EqualTo(5f));
+
+            // A planar teleport still holds every axis, Z included.
+            SnapshotInterpolation.EvaluateAt3D(
+                new ArrayBuffer(SampleXYZ(10, 0f, 0f, 0f), SampleXYZ(11, 10f, 0f, 10f)), 11.5, Nominal, config,
+                out var tx, out _, out float tz);
+
+            Assert.That(tx, Is.EqualTo(10f), "a planar teleport has no velocity to carry");
+            Assert.That(tz, Is.EqualTo(10f), "and Z is held with X and Y, not carried alone");
+        }
+
+        [Test]
+        public void TheXyOverloadsMatchTheZOverloadExactly()
+        {
+            var config = Config;
+            var buffer = new ArrayBuffer(
+                SampleXYZ(10, 0f, 1f, 0f),
+                SampleXYZ(11, 10f, 3f, 4f),
+                SampleXYZ(12, 20f, 6f, 6f));
+
+            // Before the buffer, on a sample, inside segments, and past the newest (carried,
+            // capped and settled): every branch of the core.
+            double[] ticks = { 5.0, 10.0, 10.3, 11.0, 11.7, 12.0, 12.4, 13.0, 15.0, 99.0 };
+
+            foreach (var tick in ticks)
+            {
+                var okXyz = SnapshotInterpolation.EvaluateAt3D(
+                    buffer, tick, Nominal, config, out var x3, out var y3, out float zUnused);
+                var okXy = SnapshotInterpolation.EvaluateAt(buffer, tick, Nominal, config, out var x, out var y);
+                var okHold = SnapshotInterpolation.EvaluateAt(
+                    buffer, tick, Nominal, config, out var xh, out var yh, out bool holding);
+                var okFull = SnapshotInterpolation.EvaluateAt3D(
+                    buffer, tick, Nominal, config, out var xf, out var yf, out _, out bool holdingFull);
+
+                Assert.That(okXy, Is.EqualTo(okXyz), $"result flag at tick {tick}");
+                Assert.That(okHold, Is.EqualTo(okXyz));
+                Assert.That(okFull, Is.EqualTo(okXyz));
+                Assert.That(x, Is.EqualTo(x3), $"X at tick {tick}");
+                Assert.That(y, Is.EqualTo(y3), $"Y at tick {tick}");
+                Assert.That(xh, Is.EqualTo(x3));
+                Assert.That(yh, Is.EqualTo(y3));
+                Assert.That(xf, Is.EqualTo(x3));
+                Assert.That(yf, Is.EqualTo(y3));
+                Assert.That(holdingFull, Is.EqualTo(holding), $"hold flag at tick {tick}");
+                Assert.That(holding, Is.EqualTo(tick <= 10.0), $"hold flag at tick {tick}: only before or on the oldest sample");
+            }
+        }
+
+        [Test]
+        public void TheClockOverloadsMatchTheZOverload()
+        {
+            var config = Config;
+            var buffer = new ArrayBuffer(SampleXYZ(10, 0f, 0f, 0f), SampleXYZ(11, 10f, 2f, 8f));
+            var clock = new InterpolationClock();
+            clock.NoteSnapshot(11, 1.0, 1, config);
+            clock.RenderTick = 10.5;
+
+            var ok3 = SnapshotInterpolation.Evaluate3D(buffer, clock, config, out var x3, out var y3, out float z3);
+            var ok2 = SnapshotInterpolation.Evaluate(buffer, clock, config, out var x, out var y);
+            var okH = SnapshotInterpolation.Evaluate(buffer, clock, config, out var xh, out var yh, out bool holding);
+            var okF = SnapshotInterpolation.Evaluate3D(
+                buffer, clock, config, out var xf, out var yf, out var zf, out bool holdingFull);
+
+            Assert.That(ok3 && ok2 && okH && okF, Is.True);
+            Assert.That(z3, Is.EqualTo(4f).Within(1e-4f), "half way from Z 0 to Z 8");
+            Assert.That(zf, Is.EqualTo(z3));
+            Assert.That((x, y), Is.EqualTo((x3, y3)));
+            Assert.That((xh, yh), Is.EqualTo((x3, y3)));
+            Assert.That((xf, yf), Is.EqualTo((x3, y3)));
+            Assert.That(holding, Is.False);
+            Assert.That(holdingFull, Is.False);
+        }
+
         // ------------------------------------------------------------------ the ring
 
         [Test]

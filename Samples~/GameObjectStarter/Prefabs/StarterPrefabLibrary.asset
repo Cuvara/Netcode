@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da2449d3ca92bb642d0646315e6d6c90, type: 3}
+  m_Name: StarterPrefabLibrary
+  m_EditorClassIdentifier: Cuvara.Netcode.GameObjects::Cuvara.Netcode.GameObjects.Pooling.NetworkPrefabLibrary
+  _entries:
+  - entityType: player
+    contentId: 
+    prefab: {fileID: 6100000000000000001, guid: 89bd96bd7fb84a1193846b7ef37c6f12, type: 3}
+    prewarmCount: 4
+  - entityType: mob
+    contentId: 
+    prefab: {fileID: 6200000000000000001, guid: edf45c5a65e24b519fdb7947dd6ab07b, type: 3}
+    prewarmCount: 8
+  - entityType: npc
+    contentId: 
+    prefab: {fileID: 6200000000000000001, guid: edf45c5a65e24b519fdb7947dd6ab07b, type: 3}
+    prewarmCount: 0
+  - entityType: projectile
+    contentId: 
+    prefab: {fileID: 6300000000000000001, guid: f89a7ed56a4e47528cd856bdc26a9047, type: 3}
+    prewarmCount: 4
+  - entityType: predicted_projectile
+    contentId: 
+    prefab: {fileID: 6400000000000000001, guid: 2e198560877d4a539910937c1a43350b, type: 3}
+    prewarmCount: 0
+  - entityType: damage_number
+    contentId: 
+    prefab: {fileID: 6500000000000000001, guid: 838202fafd7d4f3f83e5c761ffe55de4, type: 3}
+    prewarmCount: 8
+  - entityType: nameplate
+    contentId: 
+    prefab: {fileID: 6600000000000000001, guid: 5940a76cd93b48e8b424d7f972276e09, type: 3}
+    prewarmCount: 12
