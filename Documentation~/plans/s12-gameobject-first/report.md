@@ -1,4 +1,4 @@
-DO NOT MERGE. PASS: PR https://github.com/Cuvara/Netcode/pull/236 - CI pending on the report commit (see CI).
+DO NOT MERGE. PASS: PR https://github.com/Cuvara/Netcode/pull/236 - CI green (run 51919235682 at 7a8a0a4: 9/9 jobs pass, EditMode 1861/1861, PlayMode GameObjects 21/21).
 
 # Run report - s12-gameobject-first / netcode (integration)
 
@@ -126,7 +126,9 @@ QA evidence run 51916547522 at the candidate 05bebab: all 9 jobs success.
 | Install probe (no-vcontainer) | pass | https://github.com/Cuvara/Netcode/actions/runs/51916547522/job/160513671396 |
 | Install probe (documented-prereqs) | pass | https://github.com/Cuvara/Netcode/actions/runs/51916547522/job/160513671427 |
 
-Report commit CI: pending (the report commit adds only this file).
+Report commit 7a8a0a4 (adds only this file): run 51919235682, all 9 jobs pass - https://github.com/Cuvara/Netcode/actions/runs/51919235682. Test reporter checks: EditMode 1861/1861, PlayMode (GameObjects) 21/21 passed. The reporter check runs (EditMode Test Results, PlayMode Test Results, Sample compile results, install probe summaries) show conclusion neutral by design. `gh pr checks 236 --watch` exit 0.
+
+Final state: green.
 
 ## Cost
 - Sessions: 3 integrator sessions (two blocked earlier, this final one); task leads and verify sessions per pipeline status.
