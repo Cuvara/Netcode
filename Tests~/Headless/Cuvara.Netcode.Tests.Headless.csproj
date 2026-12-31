@@ -119,8 +119,10 @@
     <ProjectReference Include="$(SglDir)/Shared.GameLogic.csproj" />
   </ItemGroup>
 
-  <!-- ClientExecutedGoldenVectorTests replays motor3d, projectile and snapshot_merger from the
-       GoldenVectors folder of the same Shared.GameLogic checkout the project compiles against. -->
+  <!-- ClientExecutedGoldenVectorTests replays motor3d, projectile and snapshot_merger, and
+       CommandOpcodeGoldenVectorTests replays command_opcodes, from the GoldenVectors folder of the
+       same Shared.GameLogic checkout the project compiles against; GoldenVectorInventoryTests
+       fails on any file in that folder that is neither replayed nor listed server-only or pending. -->
   <ItemGroup>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>SglGoldenVectors</_Parameter1>
@@ -179,6 +181,8 @@
     <Compile Include="../../Tests/Editor/ServerTickRateStepTests.cs" />
     <Compile Include="../../Tests/Editor/PredictionSurfaceContractTests.cs" />
     <Compile Include="../../Tests/Editor/ClientExecutedGoldenVectorTests.cs" />
+    <Compile Include="../../Tests/Editor/CommandOpcodeGoldenVectorTests.cs" />
+    <Compile Include="../../Tests/Editor/GoldenVectorInventoryTests.cs" />
   </ItemGroup>
 
   <!--
@@ -245,6 +249,13 @@
     <Compile Include="../../Runtime/Commands/*.cs" Exclude="../../Runtime/Commands/TypedCommandsExtensions.cs" />
     <Compile Include="../../Runtime/Client/CommandChannelErrors.cs" />
     <Compile Include="TypedCommands/*.cs" />
+  </ItemGroup>
+
+  <!-- Presentation core: engine-free by rule, so all of Runtime/Presentation compiles here and a
+       Unity type in it breaks this build. Wildcards, so new core files and their tests need no edit. -->
+  <ItemGroup>
+    <Compile Include="../../Runtime/Presentation/**/*.cs" />
+    <Compile Include="Presentation/**/*.cs" />
   </ItemGroup>
 
   <!-- Diagnostics surface: the NetworkClientDiagnostics value and NetworkMetrics fed from it. -->

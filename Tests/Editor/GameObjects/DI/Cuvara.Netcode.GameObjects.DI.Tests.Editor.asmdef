@@ -1,0 +1,38 @@
+{
+    "name": "Cuvara.Netcode.GameObjects.DI.Tests.Editor",
+    "rootNamespace": "Cuvara.Netcode.GameObjects.DI.Tests.Editor",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Shared.GameLogic",
+        "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.GameObjects",
+        "Cuvara.Netcode.DI",
+        "Cuvara.Netcode.GameObjects.DI",
+        "UniTask",
+        "VContainer"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "BouncyCastle.Cryptography.dll",
+        "Google.Protobuf.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "1.0.0",
+            "define": "CUVARA_NETCODE_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}

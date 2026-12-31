@@ -159,6 +159,7 @@ namespace Cuvara.Netcode.View
         /// <see cref="IEntityPoseView"/>; null when it does not. See the constructor.
         /// </summary>
         private readonly IEntityPoseView _poseView;
+        private readonly IEntityStateView _stateView;
         private readonly LocalMovePredictor _predictor;
         private readonly HashSet<string> _live = new HashSet<string>();
         private readonly HashSet<string> _explicitlyRemoved = new HashSet<string>();
@@ -341,6 +342,9 @@ namespace Cuvara.Netcode.View
             // Null simply means the view opted out of facing and action, which is a
             // supported configuration and the whole reason IEntityPoseView is separate.
             _poseView = view as IEntityPoseView;
+            // Same reasoning for height: null means the view renders on the ground plane,
+            // which is a supported configuration and the reason IEntityStateView is separate.
+            _stateView = view as IEntityStateView;
             _predictor = predictor != null && predictor.IsEnabled ? predictor : null;
             _clock = clock ?? new StopwatchViewClock();
             _clockSteering = new PredictionClockSteering(_predictor);
@@ -726,6 +730,7 @@ namespace Cuvara.Netcode.View
                     {
                         var predicted = _predictor.Position;
                         _view.SetState(id, predicted.X, predicted.Y, e.Hp, e.MaxHp);
+                        _stateView?.SetState(id, predicted.X, predicted.Y, _predictor.Position3.Z, e.Hp, e.MaxHp);
                         _poseView?.SetPose(id, e.FacingBrad, e.Action, e.ActionSeq);
                     }
 
@@ -767,7 +772,8 @@ namespace Cuvara.Netcode.View
                     var ring = fresh.Ring;
                     bool moved = ring.Length == 0
                                  || ring[ring.Length - 1].X != e.X
-                                 || ring[ring.Length - 1].Y != e.Y;
+                                 || ring[ring.Length - 1].Y != e.Y
+                                 || ring[ring.Length - 1].Z != e.Z;
 
                     if (moved)
                     {
@@ -776,7 +782,8 @@ namespace Cuvara.Netcode.View
                             Tick = world.Tick,
                             ReceiveTime = nowSeconds,
                             X = e.X,
-                            Y = e.Y
+                            Y = e.Y,
+                            Z = e.Z
                         });
                     }
 
@@ -794,7 +801,7 @@ namespace Cuvara.Netcode.View
 
                 if (_interp.TryGetValue(id, out var entry) && entry.Ring.Length > 0)
                 {
-                    float ix, iy;
+                    float ix, iy, iz;
 
                     // 'isLocal': the local player renders at the newest received position,
                     // never behind it. See the class remarks — this is a render delay
@@ -807,16 +814,18 @@ namespace Cuvara.Netcode.View
                         var newest = entry.Ring[entry.Ring.Length - 1];
                         ix = newest.X;
                         iy = newest.Y;
+                        iz = newest.Z;
                     }
                     else
                     {
-                        if (!SnapshotInterpolation.Evaluate(
+                        if (!SnapshotInterpolation.Evaluate3D(
                                 new EntitySampleBuffer(entry.Ring), _interpClock, _interpConfig,
-                                out ix, out iy, out bool holding))
+                                out ix, out iy, out iz, out bool holding))
                         {
                             var newest = entry.Ring[entry.Ring.Length - 1];
                             ix = newest.X;
                             iy = newest.Y;
+                            iz = newest.Z;
                         }
                         else if (_interpConfig.DeferUntilBracketed && holding &&
                                  nowSeconds - entry.FirstSampleTime < HoldDeferBudget)
@@ -841,6 +850,7 @@ namespace Cuvara.Netcode.View
                     }
 
                     _view.SetState(id, ix, iy, entry.Hp, entry.MaxHp);
+                    _stateView?.SetState(id, ix, iy, iz, entry.Hp, entry.MaxHp);
                     _poseView?.SetPose(id, entry.FacingBrad, entry.Action, entry.ActionSeq);
                 }
                 else
@@ -851,6 +861,7 @@ namespace Cuvara.Netcode.View
                     }
 
                     _view.SetState(id, e.X, e.Y, e.Hp, e.MaxHp);
+                    _stateView?.SetState(id, e.X, e.Y, e.Z, e.Hp, e.MaxHp);
                     _poseView?.SetPose(id, e.FacingBrad, e.Action, e.ActionSeq);
                 }
             }
@@ -945,6 +956,8 @@ namespace Cuvara.Netcode.View
             // these from - inventing a facing from the predicted velocity here would
             // fight the authoritative value on the very next snapshot.
             _view.SetState(_localId, predicted.X, predicted.Y, _localHp, _localMaxHp);
+            _stateView?.SetState(
+                _localId, predicted.X, predicted.Y, _predictor.Position3.Z, _localHp, _localMaxHp);
             // The counter rides the between-snapshot frames unchanged, like facing and
             // action. Repeating the same value is exactly right: a consumer retriggers on
             // CHANGE, so an unchanged counter says "no new occurrence since the last

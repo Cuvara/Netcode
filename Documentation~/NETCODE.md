@@ -58,6 +58,7 @@ only (ADR-37). It is separate from both hops and optional: see `SOCIAL.md`.
 | `Diagnostics/` | `INetLog` and its Unity implementation | `UnityNetLog` only |
 | `DI/` | `IContainerBuilder.RegisterNetworking()` | VContainer |
 | `World/` | `WorldState` — adapter onto `Shared.GameLogic`'s `SnapshotMerger` | yes |
+| `Presentation/` | the presentation core: `WorldPresenter`, `ITransformSink`, input egress, session reset, overlay anchors, HUD view model, animation and projectile lifecycle (see "Presentation core") | yes |
 | `Bootstrap/` | `NetworkBootstrap`, its config asset, the dev JWT minter | MonoBehaviour + ScriptableObject |
 
 "Engine-free" is load-bearing, not tidiness: `Tools/WireConformance` compiles
@@ -74,6 +75,71 @@ cd Tools/WireConformance && dotnet run     # prints ALL CHECKS PASSED, exit 0
 > build clean. IL2CPP and the non-Editor platforms are still unverified — and see
 > "The client and the server do not agree bit-for-bit yet" below, which is a Mono
 > floating-point finding that IL2CPP may or may not share.
+
+## Presentation core (engine-neutral)
+
+Between the wire and the screen sits one plain-C# layer, `Runtime/Presentation/`
+(namespace `Cuvara.Netcode.Presentation`). It owns what every client needs to turn a world
+state into pictures, and it names no `UnityEngine` or `Unity.Entities` type, so the headless
+tests run it. A GameObject game and a DOTS game are two thin adapters over it. The decision and
+its reasons are in [the presentation contract](decisions/0001-presentation-contract.md). The
+GameObject adapter and its setup are in [GAMEOBJECTS.md](GAMEOBJECTS.md). DOTS stays the
+recommended path for large worlds. GameObject is supported.
+
+| Type | What it does |
+|---|---|
+| `WorldPresenter` | The frame driver. `Frame(deltaSeconds)` runs the session gate, the input send, `WorldViewBinder.Tick` and `WorldViewBinder.AdvanceFrame` in a fixed order. An adapter owns the lifecycle and calls `Frame`. It holds no copy of the order. |
+| `IPresentationSession` | The seam the presenter reads each frame: `InWorld`, `Session` (the current session object, compared by reference), the merged `World`, `UserId`, protocol version, tick rate, round trip, `SendInput` and the `Reconnected` event. `NetworkClientPresentationSession` implements it over `NetworkClient`. |
+| `SessionResetGate<T>`, `SessionBoundary`, `ReconnectOutcome` | Begin a session exactly once per session object, whether the frame check or `Reconnected` sees it first. |
+| `InputEgress`, `IGameplayInput`, `IInputComposer`, `IInputEgressPort` | Sample input, send it, record it on the predictor. `IInputComposer` adds fields (a cast and its aim) before the send. It must not change tick, move or jump. |
+| `ITransformSink` | The one write path for an entity's transform, keyed by the server entity id. Wire space in (Z-up, facing in biased binary radians). |
+| `TransformSinkView` | The `IEntityView` / `IEntityStateView` / `IEntityPoseView` the binder drives. It sends positions and facing to the sink, and spawn, health and action to an optional inner view. |
+| `OverlayAnchorProvider`, `OverlayAnchor`, `OverlayAnchorSettings`, `IWorldToScreen` | Name plate and health bar anchors. It decorates the sink and the view, so it needs no second transform writer. `Refresh()` runs once per frame after the camera moved. |
+| `HudViewModel` | Plain-C# `INotifyPropertyChanged` model: local health, target, connection state. |
+| `IEntityAnimationReceiver`, `ActionRetriggerTracker` | The action seam and its once-per-occurrence rule (see "`action_seq` — retriggering an animation"). The tracker is per entity, not per pooled view. |
+| `PredictedProjectileTracker`, `IPredictedProjectileSink`, `PredictedProjectileEndReason`, `ProjectileExtrapolation` | Predicted and replicated projectile lifecycle (see `PREDICTION.md` and `INTERPOLATION.md`). |
+
+Outside the world, `WorldPresenter.Frame` leaves the binder and predictor idle: cached snapshots
+cannot spawn or update views, prediction does not advance, and no input is polled or sent. It still
+steps the input egress to restart its send schedule, preventing catch-up sends on re-entry.
+Entering the world enables the feed.
+
+On world exit, existing GameObject views stay frozen through reconnect, transfer and join until
+the next `BeginSession` resets the binder. After `Ended` or `Disconnected` without another session,
+the host must act to clear or hide them, for example by calling `Reset()` on the `WorldViewBinder` (`NetworkWorldPresenter.Core.Binder`, or `WorldPresenter.Binder`) in its
+event handler or hiding the world root. Outside the world the client's DOTS ingress still feeds
+the binder, so entities absent from its world despawn there. The two paths share the in-world
+order below and differ outside the world.
+
+**Frame order.** One in-world `WorldPresenter.Frame` does this, and the order is the same on both adapters:
+
+1. Session gate: a new session object runs `BeginSession` before the feed. `BeginSession` resets the
+   binder and the predictor, selects the server's movement model and tick rate, then raises
+   `SessionBegan`.
+2. Feed: `InputEgress.Step`, then the round trip, then `WorldViewBinder.Tick`, then
+   `WorldViewBinder.AdvanceFrame`.
+3. A `Reconnected` event goes through the same gate.
+
+Why the order matters is in [PREDICTION.md](PREDICTION.md#how-the-presenter-consumes-local-prediction).
+How a remote entity reaches its transform is in
+[INTERPOLATION.md](INTERPOLATION.md#remote-entities-through-the-presenter).
+
+**Rules the core enforces.**
+
+- **Identity.** The server entity id (`ResolvedEntity.Id`) is the only identity of a networked
+  entity. Never use `GetInstanceID()` or `GetHashCode()` as identity, never cast Unity's
+  `EntityId` to `int`, and never key a dictionary by a Unity object.
+- **One transform path.** Every transform write of a networked view goes through `ITransformSink`.
+  `IEntityView.SetState` (no height) stays and keeps working. `IEntityStateView.SetState` adds Z.
+- **No static state.** State is owned by instances and reset by the session boundary, so the
+  presentation code does not depend on a domain reload.
+
+The GameObject adapter assembly is `Cuvara.Netcode.GameObjects`. It references
+`Cuvara.Netcode.Runtime` and `Shared.GameLogic`. `NetworkWorldPresenter` is a MonoBehaviour that builds the
+`WorldPresenter` and calls `Frame(Time.unscaledDeltaTime)` once per Unity frame.
+`GameObjectTransformSink` is the Unity-side `ITransformSink`. The pooled views, the game-event
+router and animator bridge, the projectile views and the overlay and camera drivers sit beside
+them.
 
 ## Registration
 
@@ -566,7 +632,7 @@ un-happens, which is worse than one that starts a round trip late.
 
 `WireProtocolVersion.Current` is **3** (ADR-28..31), in step with `WireProtocol.ProtocolVersion`
 (C# server) and `messages.WireProtocolVersion` (Go). **Requires `com.rpgmmo.shared-gamelogic`
-`sgl-v0.7.0` or newer** (CI tests `sgl-v0.12.0`) — `CharacterMotor`, `ProjectileLogic`,
+`sgl-v0.7.0` or newer** (CI tests `sgl-v0.14.0`) — `CharacterMotor`, `ProjectileLogic`,
 `MapGeometry`, `Vec3`, the `EntitySnapshotData` v3 constructor and `StatValueData`/`StatusEffectData`
 do not exist in 0.6.0.
 
@@ -658,7 +724,7 @@ pairing instead of letting prediction drift. Wire details: `WIRE-PROTOCOL.md` �
 - **`NetworkSettings.SglId`** (string, default empty). Set it to Shared.GameLogic's `SglIdentity.Id`
   (`sgl-v0.9.0` and later) in the application, for example
   `new NetworkSettings { SglId = SglIdentity.Id }`. The package does not read `SglIdentity` itself:
-  it is tested against `sgl-v0.12.0`, and the id that matters is the one the application was built
+  it is tested against `sgl-v0.14.0`, and the id that matters is the one the application was built
   with. **Empty means "not advertised"**: the join request is the legacy request, byte for byte. A
   game server running with `GAMESERVER_REQUIRE_SGL_ID=1` refuses such a client.
 - **Refusal.** On `sgl_version_mismatch` the connect fails with a `NetworkException` whose
@@ -1176,7 +1242,7 @@ same `SnapshotInterpolation.Evaluate` from a Burst job rather than reimplement i
 
 | Type | What it is |
 |---|---|
-| `InterpolationSample` | one received state: `Tick`, `ReceiveTime`, `X`, `Y` |
+| `InterpolationSample` | one received state: `Tick`, `ReceiveTime`, `X`, `Y`, `Z` (height of the feet; the XY overloads of `SnapshotInterpolation` discard it) |
 | `InterpolationConfig` | every tunable, blittable so a Burst job can read it |
 | `InterpolationClock` | the render moment, in fractional server ticks — **one per connection** |
 | `ISampleBuffer` | read-only view of one entity's samples, oldest first |
@@ -1281,7 +1347,7 @@ same `SnapshotInterpolation.Evaluate` from a Burst job rather than reimplement i
 
 | Type | What it is |
 |---|---|
-| `InterpolationSample` | one received state: `Tick`, `ReceiveTime`, `X`, `Y` |
+| `InterpolationSample` | one received state: `Tick`, `ReceiveTime`, `X`, `Y`, `Z` (height of the feet; the XY overloads of `SnapshotInterpolation` discard it) |
 | `InterpolationConfig` | every tunable, blittable so a Burst job can read it |
 | `InterpolationClock` | the render moment, in fractional server ticks — **one per connection** |
 | `ISampleBuffer` | read-only view of one entity's samples, oldest first |
@@ -2268,11 +2334,30 @@ client executes, through the entry points the runtime calls:
 | `projectile.json` | `ProjectileLogic.Spawn`, `Step`, `SweepSphere`, `SegmentCapsuleHit` | `ProjectilePredictor` |
 | `snapshot_merger.json` | `SnapshotMerger.Apply`, `Reset` | `WorldState` |
 
-Not replayed: `aoi.json` (interest management) and `hitbox_rewind.json`
-(lag-compensated hit tests). Both run on the server only; the client never
-executes those code paths. Comparison rules match the server's replays: floats
-bit-for-bit, no tolerance, and an expectation the fixture does not state is not
-asserted.
+`command_opcodes.json` is replayed for its range cases: each case is checked
+against `CustomCommandRange`, so the opcode range the client may send matches
+the server's.
+
+Not replayed, because only the server executes them:
+
+- `aoi.json` (interest management)
+- `hitbox_rewind.json` (lag-compensated hit tests)
+- the `push` kind of `command_opcodes.json` (server-to-client pushes)
+
+Not replayed yet, because the client reader is not shipped: `custom_fields.json`
+(custom entity fields). It is one fixture for the server loader and the Netcode
+client reader (ADR-36). Netcode replays its item and schema-only cases once
+`x3-netcode-reader` ships. The inventory test lists it as pending, not as
+server-only.
+
+Comparison rules match the server's replays: floats bit-for-bit, no tolerance,
+and an expectation the fixture does not state is not asserted.
+
+A golden vector inventory test lists the `GoldenVectors/*.json` files of the
+pinned Shared.GameLogic tag (`sgl-v0.14.0`). It fails when a file is neither
+replayed, nor on the server-only list, nor on the pending list above. A new
+vector file in a later `sgl-v` tag therefore needs a replay or an explicit
+server-only or pending entry before the pin moves.
 
 This file is Unity-free, so the headless project compiles it as well: the same
 cases run in EditMode and in `dotnet test`. It reads the fixtures with the

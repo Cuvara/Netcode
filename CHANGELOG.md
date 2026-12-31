@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-31
+
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2; checked in `Runtime/Protocol/WireProtocolVersion.cs`).
+
+### Added
+
+- **GameObject-first presentation path (G0 to G8).** DOTS stays the recommended path; the GameObject path is the simpler one. Per `Documentation~/SUPPORT-POLICY.md` it is **tested in CI**: PR [236](https://github.com/Cuvara/Netcode/pull/236), run [51912487823](https://github.com/Cuvara/Netcode/actions/runs/51912487823) passed 1861/1861 EditMode and 21/21 GameObject PlayMode tests. The `GameObjectStarter` sample is compiled by CI job `samples` and never run. The entity cap of the path is not measured yet.
+  - **G0, decision record and docs:** `Documentation~/decisions/0001-presentation-contract.md` states the presentation contract and the rule that the core stays engine-free. `Documentation~/GAMEOBJECTS.md` is added as a skeleton and linked from the README. The new assembly `Cuvara.Netcode.GameObjects` has its shell, and the Z axis mapping is documented. `SnapshotInterpolation.Evaluate3D` and `EvaluateAt3D` interpolate Z, and `IEntityStateView` passes Z to views.
+  - **G1, engine-free presentation core:** `WorldPresenter` is the shared presentation frame driver. The session reset gate (`SessionResetGate`, `SessionBoundary`) and the input egress (`InputEgress`, `IInputEgressPort`) are ported into `Runtime/Presentation/`, beside `ITransformSink`, `IPresentationSession`, `IGameplayInput` and `IInputComposer`.
+  - **G2, prefab library and view pool:** `NetworkPrefabLibrary`, `ViewPrefabKey`, `IViewPrefabResolver` and `GameObjectViewPool`, with `IPooledViewReset` and `GameObjectViewPoolDisposePolicy`.
+  - **G3, presenter:** `NetworkWorldPresenter`, `NetworkClientPresentationSession`, `NetworkInputSender` and `GameObjectTransformSink` adapt the core to GameObjects. Outside the world, `WorldPresenter.Frame` leaves the binder and predictor idle while restarting the input schedule without polling or sending, so re-entry cannot burst catch-up inputs. Existing views stay frozen until the next session reset; the host can reset the binder or hide the world root on exit.
+  - **G4, entities and events:** `NetworkEntity`, `NetworkEntityRegistry`, pooled entity views (`NetworkEntityViews`), `NetworkGameEventRouter` with `GameEventRouter` and `GameEventRole`, `NetworkAnimatorBridge` for action retriggers, and the engine-neutral `IEntityAnimationReceiver` with `ActionRetriggerTracker`.
+  - **G5, projectiles:** `ProjectileExtrapolation`, `PredictedProjectileTracker` with `IPredictedProjectileSink` and `PredictedProjectileEndReason`, and pooled views `PredictedProjectileViews` and `ExtrapolatedProjectileView`. Authoritative extrapolated positions pass through the same `ITransformSink` as binder positions and facing. The tracker is reentrant and isolates exceptions of `Ended` subscribers.
+  - **G6, overlay and camera:** `OverlayAnchorProvider` (engine-free, forwards poses), the plain-C# `HudViewModel`, the GameObject adapters `OverlayAnchorDriver` and `HudViewModelDriver`, and `CameraFollow` with `CameraFollowRig` and `CameraWorldToScreen`.
+  - **G7, DI:** the assembly `Cuvara.Netcode.GameObjects.DI`, behind the same VContainer gate as `Cuvara.Netcode.DI`, with the installer `RegisterGameObjectWorld`.
+  - **G8, sample, tests and CI:** the `GameObjectStarter` sample, PlayMode tests for the presenter, the pool and the router (assembly `Cuvara.Netcode.GameObjects.Tests.PlayMode`), EditMode tests under `Tests/Editor/GameObjects/`, and a CI `test` job change that adds a filtered PlayMode step (`-assemblyNames Cuvara.Netcode.GameObjects.Tests.PlayMode`). `Documentation~/SUPPORT-POLICY.md` lists the path, the sample and the evidence status.
+- Golden vector replay now covers the `command_opcodes.json` range cases: each case is checked against `CustomCommandRange`.
+- A golden vector inventory test lists the `GoldenVectors/*.json` files of the pinned Shared.GameLogic tag and fails when a file is neither replayed nor on the server-only or pending list, so a vector file added by a later `sgl-v` tag cannot go unnoticed.
+
+### Changed
+
+- Docs install references move to v0.58.0 / 0.58.0: the README Git URL and manifest snippets, the OpenUPM snippet, and the `Documentation~/QUICKSTART.md` release-status note and install steps. The `Documentation~/GAMEOBJECTS.md` status note now says the path ships in v0.58.0. `Documentation~/SUPPORT-POLICY.md` is refreshed for v0.58.0.
+- Shared.GameLogic pin `sgl-v0.12.0` to `sgl-v0.14.0` in `package.json` `x-manualDependencies` and in CI. The replay now includes the vector files added in `sgl-v0.13.0`.
+- The `push` kind of `command_opcodes.json` is documented as server-only: the client never executes it, so it is not replayed. `aoi.json` and `hitbox_rewind.json` stay server-only. `custom_fields.json` is documented as pending, not server-only: ADR-36 makes it one fixture for the server loader and the Netcode client reader, and Netcode replays its item and schema-only cases once `x3-netcode-reader` ships. `Documentation~/NETCODE.md` lists the replayed, server-only and pending files; `Documentation~/PREDICTION.md` and `Documentation~/SUPPORT-POLICY.md` name the new CI pin.
+- CI `wire` job: the fetch of the backend's generated `Wire.cs` now retries transient failures (`curl --retry 5 --retry-all-errors --retry-delay 5`, with connect and total timeouts), so one 5xx or dropped connection from `raw.githubusercontent.com` does not fail the drift gate.
+
+### Fixed
+
+- Flaky `TransportReceivePacingTests.AReceiveLoopContinuedOnTheFrameContext_ReadsTheBacklog(False)` (`Expected: 30 But was: 31`, seen in client CI on Unity Mono, not on CoreCLR). Likely root cause, from the CI trace (`1,0,1,...`) and the Mono source: the test's receive continuation ran on the frame scheduler, so `TaskScheduler.Current` inside it was that scheduler; Mono's `Socket.BeginReceive` path (`QueueIOSelectorJob`: `sem.WaitAsync().ContinueWith(...)` with no explicit scheduler) then queued its own internal job on the frame context. That frame ran only Mono's job, read no datagram, and the frame count became 31. This is not a defect in the pacing contract: production reads through `UdpDatagramDrain` (the `True` case), which still reads the whole backlog in the wake frame. Production `AsUniTask` continuations can see the same one-frame Mono deferral of the next receive registration, which costs at most one frame of latency for that registration and does not change pacing. Fix, test only: the receive continuation uses `TaskContinuationOptions.HideScheduler`, and the boundary assert counts only frames that read a datagram. The `False` case posts a no-op callback to the frame context and runs one frame before the first receive, a deterministic idle frame that stands in for the foreign callback, so the boundary is exercised on every runtime. The test still fails when a frame reads two datagrams (`n <= 1`) or when the backlog is not read.
+- The `DemoBootstrap` and `WorldView` samples get the missing folder `.meta` files for `Scenes`, `Settings` and `Scripts`, so every sample folder and file listed in `package.json` has a `.meta`.
+
 ## [0.57.1] - 2026-12-25
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2).

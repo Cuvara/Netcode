@@ -48,13 +48,13 @@ and `com.rpgmmo.shared-gamelogic` to your project's `Packages/manifest.json`:
     }
   ],
   "dependencies": {
-    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.57.1"
+    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.58.0"
   }
 }
 ```
 
 Or **Window › Package Manager › + › Add package from git URL**:
-`https://github.com/Cuvara/Netcode.git#v0.57.1`.
+`https://github.com/Cuvara/Netcode.git#v0.58.0`.
 
 The dependencies of this package still come from the OpenUPM scoped registry, so keep the
 `scopedRegistries` block in your manifest. The scopes cover UniTask (`com.cysharp`) and
@@ -65,7 +65,7 @@ The dependencies of this package still come from the OpenUPM scoped registry, so
 is in `package.json` under `x-manualDependencies`; see [Dependencies](#dependencies)):
 
 ```json
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0"
 ```
 
 ### OpenUPM
@@ -92,7 +92,7 @@ the package version to your manifest:
     }
   ],
   "dependencies": {
-    "com.cuvara.netcode": "0.57.1"
+    "com.cuvara.netcode": "0.58.0"
   }
 }
 ```
@@ -146,12 +146,12 @@ with `CS0246: The type or namespace name 'VContainer' could not be found`.
 **Must be added manually to your project's `Packages/manifest.json`:**
 
 - **Shared.GameLogic** (`com.rpgmmo.shared-gamelogic`) — deterministic game logic shared
-  with the server. **This version is tested against `sgl-v0.12.0`** (the pin in `package.json`).
+  with the server. **This version is tested against `sgl-v0.14.0`** (the pin in `package.json`).
   Since 0.46.0 it needs the character motor, projectiles, map geometry and snapshot v3 types,
   so it does not compile against `sgl-v0.6.0`.
 
 ```json
-"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.12.0"
+"com.rpgmmo.shared-gamelogic": "https://github.com/Cuvara/rpg-mmo-server.git?path=/backend/gameserver-dotnet/Shared.GameLogic#sgl-v0.14.0"
 ```
 
 This one cannot be declared by the package. A UPM package's `dependencies` accepts
@@ -172,10 +172,14 @@ All four are imported from the Package Manager and all four need a running backe
 | **DOTS Sample** | The full client presented with DOTS/ECS: auth, both handshake hops, replicated entities, combat, economy, a map selector and a HUD. **WASD moves the local player**, with prediction on by default — this is the one to press Play on to judge how movement feels. A built player can be aimed at any backend with `-cuvara-gateway-host` / `-cuvara-nakama-host` (or `CUVARA_*` environment variables), and several instances authenticate as several distinct Nakama users — see "Pointing a build at a backend" in `Documentation~/NETCODE.md`. |
 | **E2E Certification** | Certification rig that drives the whole flow from the client with **no signing secret**: Nakama device auth, the `gateway_token` RPC, both handshake hops, the input/snapshot loop, resync, and a reconnect inside the server's 30 s entity hold. Exposes its results as static fields so they can be asserted on rather than read off the console. |
 
+The package has more samples than this table lists. To present the world with plain GameObjects instead of DOTS, import **GameObject Starter** and read `Documentation~/GAMEOBJECTS.md`, which also explains how to choose between the GameObject path and DOTS.
+
 ## Documentation
 
 - `Documentation~/QUICKSTART.md` — "Start your game": empty project to a hosted stack in under 1 hour.
 - `Documentation~/NETCODE.md` — architecture details, wire protocol spec, and handshake sequence.
+- `Documentation~/GAMEOBJECTS.md` — GameObjects: the supported non-DOTS path. Choose GameObject or DOTS, set up the presenter, pools, prediction, projectiles, overlay and DI. Shipped in v0.58.0; see its support status.
+- `Documentation~/decisions/` — decision records, starting with 0001 presentation contract (GameObject supported, DOTS recommended).
 
 See `Documentation~/SUPPORT-POLICY.md` for the support window, feature support classes, tested configurations, the compatibility rows from the cross-package matrix, and how to report an issue.
 
