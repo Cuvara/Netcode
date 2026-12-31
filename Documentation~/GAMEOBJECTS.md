@@ -23,7 +23,7 @@ this guide. Measure your own scene.
 | Needs Unity Entities | No | Yes |
 | Needs `com.cuvara.dots` | No | Yes |
 | Where the adapter lives | `Cuvara.Netcode.GameObjects` in this package | `com.cuvara.dots` |
-| Tested in package CI | Not yet. See [support status](#limitations-and-support-status) | See [SUPPORT-POLICY.md](SUPPORT-POLICY.md) |
+| Tested in package CI | Yes: EditMode and filtered PlayMode tests, PR 236 run 51912487823. See [support status](#limitations-and-support-status) | See [SUPPORT-POLICY.md](SUPPORT-POLICY.md) |
 | Game code when you switch | Does not change. Both adapters sit on the same core | Does not change |
 
 Choose the GameObject path when you want the simplest route to a connected, predicted and
