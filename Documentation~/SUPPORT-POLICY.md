@@ -3,9 +3,9 @@
 What `com.cuvara.netcode` supports, how far each feature goes, which configurations CI tests, which
 package versions the client pinned together, and how to report a problem.
 
-Written from the tree at **v0.57.1** (`origin/develop` `72623a4` plus release prep), the CI workflow
-`.github/workflows/ci.yml`, and the consuming client `IndieRPGMMOAdventure` (`develop` `4e802cf`,
-manifest pin `https://github.com/Cuvara/Netcode.git#v0.57.0`). Where an older README or CHANGELOG line says more
+Written from the tree at **v0.58.0** (`origin/develop` `f605c16` plus release prep), the CI workflow
+`.github/workflows/ci.yml`, and the consuming client `IndieRPGMMOAdventure` (`develop` `f06da41`,
+manifest pin `https://github.com/Cuvara/Netcode.git#v0.57.1`). Where an older README or CHANGELOG line says more
 than the source does, the source wins.
 
 The compatibility rows in sections 4 to 7 are copied from
@@ -38,9 +38,8 @@ Two things this file keeps apart:
 Paths in **Where** are relative to the package root. Paths in **Tests** are under `Tests/Editor/`
 unless stated. Tests marked *(headless)* also run in the `headless` CI job
 (`Tests~/Headless/Cuvara.Netcode.Tests.Headless.csproj` lists the files). All test files run in the
-`test` job (EditMode). The GameObject path also has PlayMode tests; the `test` job has a filtered
-PlayMode step for them that has not run yet (see section 3). No test counts are given: this file
-does not count them.
+`test` job (EditMode). The GameObject path also has PlayMode tests; the `test` job runs them in a
+filtered PlayMode step. Section 3 gives the run-specific counts.
 
 | Feature | Class | Where | Tests | Client |
 |---|---|---|---|---|
@@ -54,7 +53,7 @@ does not count them.
 | Remote entity interpolation (`SnapshotInterpolation`, `InterpolationClock`, `InterpolationRing`, `InterpolationConfig`) | implemented, integrated in client | `Runtime/Interpolation/*.cs`, `Runtime/View/EntitySampleRing.cs` | `InterpolationCoreTests`, `InterpolationScenarioTests`, `InterpolationConfigNormalizationTests`, `RemoteInterpolationContinuityTests`, `DeferUntilBracketedTests`, `ClientStallInterpolationTests` (all *headless*) | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:215` (`InterpolationConfig.Default`) |
 | View binding (`WorldViewBinder`, `IEntityView`, `IEntityPoseView`, `StopwatchViewClock`) | implemented, integrated in client | `Runtime/View/*.cs` | `WorldViewBinderTests`, `WorldViewBinderLeadTests`, `WorldViewBinderRateGateTests` (all *headless*) | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:217` (`new WorldViewBinder(...)`) |
 | `GameObjectEntityView` | implemented, **compile-checked only** | `Runtime/View/GameObjectEntityView.cs` | none (excluded from the headless project; no Editor test names it). It is the diagnostic capsule view of the `WorldView` sample, not the supported GameObject path (next row) | not used (client view is `DotsEntityView` from `com.cuvara.dots`, `EcsSessionInstallation.cs:70`) |
-| GameObject presentation path (assemblies `Cuvara.Netcode.GameObjects`, and `Cuvara.Netcode.GameObjects.DI` behind the same VContainer gate as `Cuvara.Netcode.DI`): `NetworkWorldPresenter`, `GameObjectViewPool`, `NetworkPrefabLibrary`, `NetworkEntityViews`, `GameObjectTransformSink`, `NetworkGameEventRouter`, overlay and camera helpers, predicted projectile views, `RegisterGameObjectWorld` | implemented, **tested in CI**: PR 236 run 51912487823 executed the EditMode and GameObject PlayMode tests (see section 3) | `Runtime/GameObjects/**` (assembly `Cuvara.Netcode.GameObjects`), `Runtime/GameObjects.DI/**` (assembly `Cuvara.Netcode.GameObjects.DI`) | EditMode, in `Tests/Editor/GameObjects/**`: `NetworkWorldPresenterTests`, `GameObjectViewPoolTests`, `NetworkPrefabLibraryTests`, `ViewPrefabKeyTests`, `NetworkEntityViewsTests`, `GameObjectTransformSinkTests`, `NetworkGameEventRouterTests`, `GameEventRouterTests`, `NetworkAnimatorBridgeTests`, `PredictedProjectileViewsTests`, `ProjectileSpaceTests`, `CameraFollowTests`, `CameraWorldToScreenTests`, `GameObjectWorldRegistrationTests`. PlayMode, in `Tests/Runtime/GameObjects/` (assembly `Cuvara.Netcode.GameObjects.Tests.PlayMode`): `NetworkWorldPresenterPlayModeTests`, `GameObjectViewPoolPlayModeTests`, `NetworkGameEventRouterPlayModeTests`. Sample: `GameObjectStarter` (compiled by CI job `samples`, not run) | not used (the client presents through DOTS) |
+| GameObject presentation path (assemblies `Cuvara.Netcode.GameObjects`, and `Cuvara.Netcode.GameObjects.DI` behind the same VContainer gate as `Cuvara.Netcode.DI`): `NetworkWorldPresenter`, `GameObjectViewPool`, `NetworkPrefabLibrary`, `NetworkEntityViews`, `GameObjectTransformSink`, `NetworkGameEventRouter`, overlay and camera helpers, predicted projectile views, `RegisterGameObjectWorld` | implemented, ships in `v0.58.0`, **tested in CI**: PR 236 run 51912487823 executed the EditMode and GameObject PlayMode tests (see section 3) | `Runtime/GameObjects/**` (assembly `Cuvara.Netcode.GameObjects`), `Runtime/GameObjects.DI/**` (assembly `Cuvara.Netcode.GameObjects.DI`) | EditMode, in `Tests/Editor/GameObjects/**`: `NetworkWorldPresenterTests`, `GameObjectViewPoolTests`, `NetworkPrefabLibraryTests`, `ViewPrefabKeyTests`, `NetworkEntityViewsTests`, `GameObjectTransformSinkTests`, `NetworkGameEventRouterTests`, `GameEventRouterTests`, `NetworkAnimatorBridgeTests`, `PredictedProjectileViewsTests`, `ProjectileSpaceTests`, `CameraFollowTests`, `CameraWorldToScreenTests`, `GameObjectWorldRegistrationTests`. PlayMode, in `Tests/Runtime/GameObjects/` (assembly `Cuvara.Netcode.GameObjects.Tests.PlayMode`): `NetworkWorldPresenterPlayModeTests`, `GameObjectViewPoolPlayModeTests`, `NetworkGameEventRouterPlayModeTests`. Sample: `GameObjectStarter` (compiled by CI job `samples`, not run) | not used (the client presents through DOTS) |
 | Local movement prediction and reconciliation (`LocalMovePredictor`, `PredictionClockSteering`, `AckLatencyEstimator`, `TickRateEstimator`, `SnapshotStalenessEstimator`, `InputCadence`) | implemented, integrated in client | `Runtime/Prediction/*.cs`; model: `Documentation~/PREDICTION.md` | `LocalMovePredictorTests`, `ReconcileLeadTests`, `ReconcileAdoptionTests`, `ReconciliationDivergenceTests`, `HeldMovementParityTests`, `ClientExecutedGoldenVectorTests`, `PredictionClockRateTests`, `AckLatencyEstimatorTests`, `TickRateEstimatorTests` (all *headless*), `PredictionSurfaceContractTests` *(headless)*, `PredictionModelSelectionTests` | `Assets/Scripts/DI/DotsRegistration.cs:159` (`new LocalMovePredictor(...)`) |
 | Projectile prediction (`ProjectilePredictor`) | implemented, integrated in client | `Runtime/Prediction/ProjectilePredictor.cs` | `PredictionModelSelectionTests`, `ClientExecutedGoldenVectorTests` *(headless)* | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:648` |
 | Reconnect policy, a cause to decision table (`ReconnectPolicy`, `FailureClassifier`) | implemented, integrated in client | `Runtime/Client/ReconnectPolicy.cs`, `FailureClassifier.cs`; table: `Documentation~/NETCODE.md` | `ReconnectDecisionTableTests` *(headless)*, `FailureDecisionBaselineTests` *(headless)*, `FailureClassifierTests` *(headless)*, `ReconnectPolicyTests`, `NetworkClientRetryTests`, `NetworkClientRecoveryTests` | `Assets/Scripts/DI/Dots/EcsSessionInstallation.cs:240` (subscribes `client.Reconnected`); the policy runs inside `NetworkClient` with default settings |
@@ -91,7 +90,7 @@ v4.3.2, unchanged since v0.53.0).
 | `install-probe` | Install probe (`no-vcontainer`) | same | documented install with VContainer withheld | **required**: must compile; proves `Cuvara.Netcode.DI` and `Cuvara.Netcode.Bootstrap` drop out cleanly |
 | `wire` | Generated Wire.cs matches the backend | none | `cmp` of `Runtime/Protocol/Generated/Wire.cs` with `rpg-mmo-server` `develop` | byte-identical, or the job fails with a diff |
 
-**GameObject path evidence: tested in CI.** PR [236](https://github.com/Cuvara/Netcode/pull/236),
+**GameObject path evidence: tested in CI; the path ships in v0.58.0.** PR [236](https://github.com/Cuvara/Netcode/pull/236),
 run [51912487823](https://github.com/Cuvara/Netcode/actions/runs/51912487823) at `558a34c`, executed
 the tests in job `test` on Unity `6000.6.7f1`:
 
@@ -146,9 +145,9 @@ mean this package's CI ran that set. CI pins lag; see section 6.
 | **0.2** | `sgl-v0.10.0` | `v0.53.0` | `v0.35.0` | `v0.10.0` | **Current** |
 | 0.1 | `sgl-v0.9.0` | `v0.53.0` | `v0.35.0` | `v0.10.0` | Superseded 2026-12-09 |
 
-**The canonical matrix is behind the client.** The client refs were read on 2026-12-25: the client
-`origin/develop` (`4e802cf`) `Packages/manifest.json` now pins `com.cuvara.netcode` `v0.57.0`,
-`com.cuvara.dots` `v0.35.1`, `com.cuvara.uitoolkit` `v0.12.0` and `sgl-v0.14.0`. No canonical row
+**The canonical matrix is behind the client.** The client refs were read on 2026-12-31: the client
+`origin/develop` (`f06da41`) `Packages/manifest.json` now pins `com.cuvara.netcode` `v0.57.1`,
+`com.cuvara.dots` `v0.35.1`, `com.cuvara.uitoolkit` `v0.14.0` and `sgl-v0.14.0`. No canonical row
 covers that set, and this file adds none: only `PACKAGE-COMPATIBILITY.md` adds rows. The engine
 contract of `sgl-v0.14.0` is **not verified** here.
 
@@ -157,22 +156,22 @@ contract of `sgl-v0.14.0` is **not verified** here.
 | Package | `package.json` `"unity"` | Source |
 |---------|--------------------------|--------|
 | com.cuvara.netcode `0.53.0` | `6000.6` | Netcode `07b50e3` `package.json` (canonical row) |
-| com.cuvara.netcode `0.57.1` | `6000.6` | this tree, `package.json` `"unity"` |
+| com.cuvara.netcode `0.58.0` | `6000.6` | this tree, `package.json` `"unity"` |
 
-**Unity floor is 6000.6** for this package, at `0.53.0` and at `0.57.1`: a package minor does not
+**Unity floor is 6000.6** for this package, at `0.53.0` and at `0.58.0`: a package minor does not
 support an editor below `6000.6`. The client project is on `6000.6.7f1`, and package CI runs `6000.6.7f1`.
 
 ## 6. CI pins and lag
 
 | Package CI | Pins | Current row | Lag | Source |
 |------------|------|-------------|-----|--------|
-| Netcode | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | this tree `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
-| Netcode | dots `v0.35.1` (job `samples` only) | `v0.35.0` (canonical); client `4e802cf` pins `v0.35.1` | Current: matches the client pin; a patch of the canonical row's minor | this tree `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
-| Netcode `package.json` | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `4e802cf`) | 4 minors ahead of the canonical row, matches the client pin | this tree `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
+| Netcode | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `f06da41`) | 4 minors ahead of the canonical row, matches the client pin | this tree `.github/workflows/ci.yml` (`com.rpgmmo.shared-gamelogic` entries, jobs `samples`, `test`, `install-probe`) |
+| Netcode | dots `v0.35.1` (job `samples` only) | `v0.35.0` (canonical); client `f06da41` pins `v0.35.1` | Current: matches the client pin; a patch of the canonical row's minor | this tree `.github/workflows/ci.yml` (`com.cuvara.dots` entry) |
+| Netcode `package.json` | `sgl-v0.14.0` | `sgl-v0.10.0` (canonical) / `sgl-v0.14.0` (client `f06da41`) | 4 minors ahead of the canonical row, matches the client pin | this tree `package.json` `x-manualDependencies.com.rpgmmo.shared-gamelogic` (manual, not UPM-resolved) |
 
 The canonical `PACKAGE-COMPATIBILITY.md` still lists the v0.53.0 CI pins (`sgl-v0.7.0`, dots
 `v0.33.0`). The `sgl-v0.14.0` and dots `v0.35.1` rows above are read from this tree, not copied from
-it. The sgl pin moved to `sgl-v0.14.0` after `v0.57.1` (it moved to `sgl-v0.12.0` in `v0.57.0`); the dots pin moved in `v0.57.1`.
+it. The sgl pin moved to `sgl-v0.14.0`, which `v0.58.0` includes (it moved to `sgl-v0.12.0` in `v0.57.0`); the dots pin moved in `v0.57.1`.
 
 What this means for Netcode:
 
@@ -180,7 +179,7 @@ What this means for Netcode:
   the CI pin and are not tested.
 - The Netcode `package.json` `x-manualDependencies` entry points to `sgl-v0.14.0`. It is a manual
   dependency, not UPM-resolved, so the client manifest must pin its own `sgl-v` tag.
-- Netcode tags are cut on `develop`: `v0.57.1` is cut on `develop`; read Netcode state from
+- Netcode tags are cut on `develop`: `v0.58.0` is cut on `develop`; read Netcode state from
   `develop`, not `main`. (The canonical file records `v0.53.0` as not contained in `origin/main`
   `88278a6`; this file did not re-check `main`.)
 
@@ -190,7 +189,7 @@ Copied from `PACKAGE-COMPATIBILITY.md`. Applies to every row above:
 
 - The **latest minor** (`0.N`) is supported.
 - The **previous minor** (`0.N-1`) gets fixes until the next minor (`0.N+1`) ships.
-  Example: with netcode `0.57` latest, `0.56` gets fixes until `0.58` ships.
+  Example: with netcode `0.58` latest, `0.57` gets fixes until `0.59` ships.
 - All four packages are pre-1.0: **any minor may break**. Before moving a pin across a
   minor, read the package's `CHANGELOG.md` entry for that release. Where a release has
   migration notes they sit in that entry (Netcode: inline under a **BREAKING** item in
@@ -220,7 +219,7 @@ the reporter to upgrade to the latest minor.
 
 Include:
 
-- Package version or git tag (for example `v0.57.1`), and whether you use the git URL or OpenUPM.
+- Package version or git tag (for example `v0.58.0`), and whether you use the git URL or OpenUPM.
 - Unity editor version (for example `6000.6.7f1`).
 - Wire encoding: Protobuf or JSON.
 - The `Shared.GameLogic` pin (`sgl-v...`) and the `com.cuvara.dots` pin, if you use them.
