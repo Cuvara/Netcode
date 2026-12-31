@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-31
+
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2; checked in `Runtime/Protocol/WireProtocolVersion.cs`).
 
 ### Added
@@ -21,6 +23,7 @@
 
 ### Changed
 
+- Docs install references move to v0.58.0 / 0.58.0: the README Git URL and manifest snippets, the OpenUPM snippet, and the `Documentation~/QUICKSTART.md` release-status note and install steps. The `Documentation~/GAMEOBJECTS.md` status note now says the path ships in v0.58.0. `Documentation~/SUPPORT-POLICY.md` is refreshed for v0.58.0.
 - Shared.GameLogic pin `sgl-v0.12.0` to `sgl-v0.14.0` in `package.json` `x-manualDependencies` and in CI. The replay now includes the vector files added in `sgl-v0.13.0`.
 - The `push` kind of `command_opcodes.json` is documented as server-only: the client never executes it, so it is not replayed. `aoi.json` and `hitbox_rewind.json` stay server-only. `custom_fields.json` is documented as pending, not server-only: ADR-36 makes it one fixture for the server loader and the Netcode client reader, and Netcode replays its item and schema-only cases once `x3-netcode-reader` ships. `Documentation~/NETCODE.md` lists the replayed, server-only and pending files; `Documentation~/PREDICTION.md` and `Documentation~/SUPPORT-POLICY.md` name the new CI pin.
 - CI `wire` job: the fetch of the backend's generated `Wire.cs` now retries transient failures (`curl --retry 5 --retry-all-errors --retry-delay 5`, with connect and total timeouts), so one 5xx or dropped connection from `raw.githubusercontent.com` does not fail the drift gate.

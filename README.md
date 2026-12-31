@@ -48,13 +48,13 @@ and `com.rpgmmo.shared-gamelogic` to your project's `Packages/manifest.json`:
     }
   ],
   "dependencies": {
-    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.57.1"
+    "com.cuvara.netcode": "https://github.com/Cuvara/Netcode.git#v0.58.0"
   }
 }
 ```
 
 Or **Window › Package Manager › + › Add package from git URL**:
-`https://github.com/Cuvara/Netcode.git#v0.57.1`.
+`https://github.com/Cuvara/Netcode.git#v0.58.0`.
 
 The dependencies of this package still come from the OpenUPM scoped registry, so keep the
 `scopedRegistries` block in your manifest. The scopes cover UniTask (`com.cysharp`) and
@@ -92,7 +92,7 @@ the package version to your manifest:
     }
   ],
   "dependencies": {
-    "com.cuvara.netcode": "0.57.1"
+    "com.cuvara.netcode": "0.58.0"
   }
 }
 ```
@@ -178,7 +178,7 @@ The package has more samples than this table lists. To present the world with pl
 
 - `Documentation~/QUICKSTART.md` — "Start your game": empty project to a hosted stack in under 1 hour.
 - `Documentation~/NETCODE.md` — architecture details, wire protocol spec, and handshake sequence.
-- `Documentation~/GAMEOBJECTS.md` — GameObjects: the supported non-DOTS path. Choose GameObject or DOTS, set up the presenter, pools, prediction, projectiles, overlay and DI. Unreleased; see its support status.
+- `Documentation~/GAMEOBJECTS.md` — GameObjects: the supported non-DOTS path. Choose GameObject or DOTS, set up the presenter, pools, prediction, projectiles, overlay and DI. Shipped in v0.58.0; see its support status.
 - `Documentation~/decisions/` — decision records, starting with 0001 presentation contract (GameObject supported, DOTS recommended).
 
 See `Documentation~/SUPPORT-POLICY.md` for the support window, feature support classes, tested configurations, the compatibility rows from the cross-package matrix, and how to report an issue.

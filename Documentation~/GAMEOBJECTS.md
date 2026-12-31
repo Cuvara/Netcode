@@ -1,8 +1,7 @@
 # GameObjects: the supported non-DOTS path
 
-> **Status: Unreleased.** The APIs in this guide are in the source tree and are listed under
-> `[Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md). They are not in a tagged release yet. Pin a
-> tag only after a release notes them. The test status is in
+> **Status: shipped.** The APIs in this guide ship in `com.cuvara.netcode` v0.58.0 (see `[0.58.0]` in
+> [`CHANGELOG.md`](../CHANGELOG.md)). The test status is in
 > [Limitations and support status](#limitations-and-support-status).
 
 Use this guide to present the replicated world with plain GameObjects and no Unity Entities. The
