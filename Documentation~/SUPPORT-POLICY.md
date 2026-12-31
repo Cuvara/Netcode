@@ -38,9 +38,8 @@ Two things this file keeps apart:
 Paths in **Where** are relative to the package root. Paths in **Tests** are under `Tests/Editor/`
 unless stated. Tests marked *(headless)* also run in the `headless` CI job
 (`Tests~/Headless/Cuvara.Netcode.Tests.Headless.csproj` lists the files). All test files run in the
-`test` job (EditMode). The GameObject path also has PlayMode tests; the `test` job has a filtered
-PlayMode step for them that has not run yet (see section 3). No test counts are given: this file
-does not count them.
+`test` job (EditMode). The GameObject path also has PlayMode tests; the `test` job runs them in a
+filtered PlayMode step. Section 3 gives the run-specific counts.
 
 | Feature | Class | Where | Tests | Client |
 |---|---|---|---|---|
