@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-31
+
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2; checked in `Runtime/Protocol/WireProtocolVersion.cs`).
 
 ### Added
@@ -21,6 +23,7 @@
 
 ### Changed
 
+- Docs install references move to v0.58.0 / 0.58.0: the README Git URL and manifest snippets, the OpenUPM snippet, and the `Documentation~/QUICKSTART.md` release-status note and install steps. The `Documentation~/GAMEOBJECTS.md` status note now says the path ships in v0.58.0. `Documentation~/SUPPORT-POLICY.md` is refreshed for v0.58.0.
 - Shared.GameLogic pin `sgl-v0.12.0` to `sgl-v0.14.0` in `package.json` `x-manualDependencies` and in CI. The replay now includes the vector files added in `sgl-v0.13.0`.
 - The `push` kind of `command_opcodes.json` is documented as server-only: the client never executes it, so it is not replayed. `aoi.json` and `hitbox_rewind.json` stay server-only. `custom_fields.json` is documented as pending, not server-only: ADR-36 makes it one fixture for the server loader and the Netcode client reader, and Netcode replays its item and schema-only cases once `x3-netcode-reader` ships. `Documentation~/NETCODE.md` lists the replayed, server-only and pending files; `Documentation~/PREDICTION.md` and `Documentation~/SUPPORT-POLICY.md` name the new CI pin.
 - CI `wire` job: the fetch of the backend's generated `Wire.cs` now retries transient failures (`curl --retry 5 --retry-all-errors --retry-delay 5`, with connect and total timeouts), so one 5xx or dropped connection from `raw.githubusercontent.com` does not fail the drift gate.
@@ -28,6 +31,7 @@
 ### Fixed
 
 - Flaky `TransportReceivePacingTests.AReceiveLoopContinuedOnTheFrameContext_ReadsTheBacklog(False)` (`Expected: 30 But was: 31`, seen in client CI on Unity Mono, not on CoreCLR). Likely root cause, from the CI trace (`1,0,1,...`) and the Mono source: the test's receive continuation ran on the frame scheduler, so `TaskScheduler.Current` inside it was that scheduler; Mono's `Socket.BeginReceive` path (`QueueIOSelectorJob`: `sem.WaitAsync().ContinueWith(...)` with no explicit scheduler) then queued its own internal job on the frame context. That frame ran only Mono's job, read no datagram, and the frame count became 31. This is not a defect in the pacing contract: production reads through `UdpDatagramDrain` (the `True` case), which still reads the whole backlog in the wake frame. Production `AsUniTask` continuations can see the same one-frame Mono deferral of the next receive registration, which costs at most one frame of latency for that registration and does not change pacing. Fix, test only: the receive continuation uses `TaskContinuationOptions.HideScheduler`, and the boundary assert counts only frames that read a datagram. The `False` case posts a no-op callback to the frame context and runs one frame before the first receive, a deterministic idle frame that stands in for the foreign callback, so the boundary is exercised on every runtime. The test still fails when a frame reads two datagrams (`n <= 1`) or when the backlog is not read.
+- The `DemoBootstrap` and `WorldView` samples get the missing folder `.meta` files for `Scenes`, `Settings` and `Scripts`, so every sample folder and file listed in `package.json` has a `.meta`.
 
 ## [0.57.1] - 2026-12-25
 

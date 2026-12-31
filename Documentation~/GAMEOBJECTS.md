@@ -1,8 +1,7 @@
 # GameObjects: the supported non-DOTS path
 
-> **Status: Unreleased.** The APIs in this guide are in the source tree and are listed under
-> `[Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md). They are not in a tagged release yet. Pin a
-> tag only after a release notes them. The test status is in
+> **Status: shipped.** The APIs in this guide ship in `com.cuvara.netcode` v0.58.0 (see `[0.58.0]` in
+> [`CHANGELOG.md`](../CHANGELOG.md)). The test status is in
 > [Limitations and support status](#limitations-and-support-status).
 
 Use this guide to present the replicated world with plain GameObjects and no Unity Entities. The
@@ -24,7 +23,7 @@ this guide. Measure your own scene.
 | Needs Unity Entities | No | Yes |
 | Needs `com.cuvara.dots` | No | Yes |
 | Where the adapter lives | `Cuvara.Netcode.GameObjects` in this package | `com.cuvara.dots` |
-| Tested in package CI | Not yet. See [support status](#limitations-and-support-status) | See [SUPPORT-POLICY.md](SUPPORT-POLICY.md) |
+| Tested in package CI | Yes: EditMode and filtered PlayMode tests, PR 236 run 51912487823. See [support status](#limitations-and-support-status) | See [SUPPORT-POLICY.md](SUPPORT-POLICY.md) |
 | Game code when you switch | Does not change. Both adapters sit on the same core | Does not change |
 
 Choose the GameObject path when you want the simplest route to a connected, predicted and
