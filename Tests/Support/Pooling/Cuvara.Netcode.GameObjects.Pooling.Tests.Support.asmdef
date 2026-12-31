@@ -1,0 +1,18 @@
+{
+    "name": "Cuvara.Netcode.GameObjects.Pooling.Tests.Support",
+    "rootNamespace": "Cuvara.Netcode.GameObjects.Pooling.Tests.Support",
+    "references": [
+        "Cuvara.Netcode.GameObjects"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

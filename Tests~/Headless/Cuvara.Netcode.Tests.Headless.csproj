@@ -251,6 +251,13 @@
     <Compile Include="TypedCommands/*.cs" />
   </ItemGroup>
 
+  <!-- Presentation core: engine-free by rule, so all of Runtime/Presentation compiles here and a
+       Unity type in it breaks this build. Wildcards, so new core files and their tests need no edit. -->
+  <ItemGroup>
+    <Compile Include="../../Runtime/Presentation/**/*.cs" />
+    <Compile Include="Presentation/**/*.cs" />
+  </ItemGroup>
+
   <!-- Diagnostics surface: the NetworkClientDiagnostics value and NetworkMetrics fed from it. -->
   <ItemGroup>
     <Compile Include="../../Runtime/Client/NetworkClientState.cs" />

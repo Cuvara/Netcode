@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
+- **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2; checked in `Runtime/Protocol/WireProtocolVersion.cs`).
+
 ### Added
 
+- **GameObject-first presentation path (G0 to G8).** DOTS stays the recommended path; the GameObject path is the simpler one. Per `Documentation~/SUPPORT-POLICY.md` it is **tested in CI**: PR [236](https://github.com/Cuvara/Netcode/pull/236), run [51912487823](https://github.com/Cuvara/Netcode/actions/runs/51912487823) passed 1861/1861 EditMode and 21/21 GameObject PlayMode tests. The `GameObjectStarter` sample is compiled by CI job `samples` and never run. The entity cap of the path is not measured yet.
+  - **G0, decision record and docs:** `Documentation~/decisions/0001-presentation-contract.md` states the presentation contract and the rule that the core stays engine-free. `Documentation~/GAMEOBJECTS.md` is added as a skeleton and linked from the README. The new assembly `Cuvara.Netcode.GameObjects` has its shell, and the Z axis mapping is documented. `SnapshotInterpolation.Evaluate3D` and `EvaluateAt3D` interpolate Z, and `IEntityStateView` passes Z to views.
+  - **G1, engine-free presentation core:** `WorldPresenter` is the shared presentation frame driver. The session reset gate (`SessionResetGate`, `SessionBoundary`) and the input egress (`InputEgress`, `IInputEgressPort`) are ported into `Runtime/Presentation/`, beside `ITransformSink`, `IPresentationSession`, `IGameplayInput` and `IInputComposer`.
+  - **G2, prefab library and view pool:** `NetworkPrefabLibrary`, `ViewPrefabKey`, `IViewPrefabResolver` and `GameObjectViewPool`, with `IPooledViewReset` and `GameObjectViewPoolDisposePolicy`.
+  - **G3, presenter:** `NetworkWorldPresenter`, `NetworkClientPresentationSession`, `NetworkInputSender` and `GameObjectTransformSink` adapt the core to GameObjects. Outside the world, `WorldPresenter.Frame` leaves the binder and predictor idle while restarting the input schedule without polling or sending, so re-entry cannot burst catch-up inputs. Existing views stay frozen until the next session reset; the host can reset the binder or hide the world root on exit.
+  - **G4, entities and events:** `NetworkEntity`, `NetworkEntityRegistry`, pooled entity views (`NetworkEntityViews`), `NetworkGameEventRouter` with `GameEventRouter` and `GameEventRole`, `NetworkAnimatorBridge` for action retriggers, and the engine-neutral `IEntityAnimationReceiver` with `ActionRetriggerTracker`.
+  - **G5, projectiles:** `ProjectileExtrapolation`, `PredictedProjectileTracker` with `IPredictedProjectileSink` and `PredictedProjectileEndReason`, and pooled views `PredictedProjectileViews` and `ExtrapolatedProjectileView`. Authoritative extrapolated positions pass through the same `ITransformSink` as binder positions and facing. The tracker is reentrant and isolates exceptions of `Ended` subscribers.
+  - **G6, overlay and camera:** `OverlayAnchorProvider` (engine-free, forwards poses), the plain-C# `HudViewModel`, the GameObject adapters `OverlayAnchorDriver` and `HudViewModelDriver`, and `CameraFollow` with `CameraFollowRig` and `CameraWorldToScreen`.
+  - **G7, DI:** the assembly `Cuvara.Netcode.GameObjects.DI`, behind the same VContainer gate as `Cuvara.Netcode.DI`, with the installer `RegisterGameObjectWorld`.
+  - **G8, sample, tests and CI:** the `GameObjectStarter` sample, PlayMode tests for the presenter, the pool and the router (assembly `Cuvara.Netcode.GameObjects.Tests.PlayMode`), EditMode tests under `Tests/Editor/GameObjects/`, and a CI `test` job change that adds a filtered PlayMode step (`-assemblyNames Cuvara.Netcode.GameObjects.Tests.PlayMode`). `Documentation~/SUPPORT-POLICY.md` lists the path, the sample and the evidence status.
 - Golden vector replay now covers the `command_opcodes.json` range cases: each case is checked against `CustomCommandRange`.
 - A golden vector inventory test lists the `GoldenVectors/*.json` files of the pinned Shared.GameLogic tag and fails when a file is neither replayed nor on the server-only or pending list, so a vector file added by a later `sgl-v` tag cannot go unnoticed.
 

@@ -22,12 +22,36 @@ namespace Cuvara.Netcode.View
     /// fault.
     /// </para>
     /// <para>
-    /// The server simulates on a 2D plane (x, y); those map to Unity's X and Z so a camera
-    /// looking down sees the world as the server lays it out.
+    /// The server's frame is Z-up: X and Y are horizontal and Z is the height of the feet. They
+    /// map to Unity as <c>(x, z + <see cref="PivotHeight"/>, y)</c>, so a camera looking down
+    /// sees the world as the server lays it out and a jump rises on Unity's Y axis. See
+    /// <c>Documentation~/INTERPOLATION.md</c>, "Height (Z) and the Unity axis mapping".
+    /// </para>
+    /// <para>
+    /// <b>Two SetState overloads, one position write.</b> <see cref="WorldViewBinder"/> calls
+    /// <see cref="IEntityView.SetState"/> and then <see cref="IEntityStateView.SetState"/> for
+    /// every update. The overload with Z owns the position. Once it has been called, the one
+    /// without Z writes only health, so the position is set once per update and is never
+    /// flattened to z = 0 between the two calls. A caller that uses only
+    /// <see cref="IEntityView"/> never reaches the Z overload, so the XY overload keeps
+    /// writing the position with z = 0, as before Z existed.
     /// </para>
     /// </remarks>
-    public sealed class GameObjectEntityView : IEntityView, IEntityPoseView
+    public sealed class GameObjectEntityView : IEntityView, IEntityStateView, IEntityPoseView
     {
+        /// <summary>
+        /// Height from a capsule's pivot to its feet, in world units. The capsule pivot is at its
+        /// centre and server Z is the feet, so the pivot sits this far above Z. It is the half
+        /// height of the Unity capsule primitive at scale 1.
+        /// </summary>
+        public const float PivotHeight = 1f;
+
+        /// <summary>
+        /// True once <see cref="IEntityStateView.SetState"/> has been called. From then on the
+        /// XY overload leaves the position to the Z overload; see the class remarks.
+        /// </summary>
+        private bool _receivesZ;
+
         private readonly Dictionary<string, GameObject> _objects = new Dictionary<string, GameObject>();
 
         /// <summary>
@@ -121,10 +145,40 @@ namespace Cuvara.Netcode.View
                 return;
             }
 
-            // Server 2D (x, y) -> Unity (x, _, z). Y is left at the capsule's half height
-            // so it sits on the ground plane rather than through it.
-            go.transform.position = new Vector3(x, 1f, y);
+            // Without Z the entity is on the ground plane. Skipped once the Z overload is in
+            // use: it writes the same x and y with the real height, and writing z = 0 here
+            // first would flatten the entity for the span between the two calls.
+            if (!_receivesZ)
+            {
+                go.transform.position = ToUnity(x, y, 0f);
+            }
 
+            ApplyHealth(id, go, hp, maxHp);
+        }
+
+        /// <summary>
+        /// Places the entity at its server position, height included, and applies health.
+        /// </summary>
+        public void SetState(string id, float x, float y, float z, int hp, int maxHp)
+        {
+            if (id == null || !_objects.TryGetValue(id, out var go) || go == null)
+            {
+                return;
+            }
+
+            _receivesZ = true;
+            go.transform.position = ToUnity(x, y, z);
+            ApplyHealth(id, go, hp, maxHp);
+        }
+
+        /// <summary>
+        /// Server (x, y, z) to Unity (x, z + pivot, y). Server Z is the feet, so the capsule
+        /// pivot sits <see cref="PivotHeight"/> above it.
+        /// </summary>
+        private static Vector3 ToUnity(float x, float y, float z) => new Vector3(x, z + PivotHeight, y);
+
+        private void ApplyHealth(string id, GameObject go, int hp, int maxHp)
+        {
             // HP as vertical squash: full health is upright, near-death is flattened.
             // One line, no UI, readable in a screenshot. Written only on change — see
             // _appliedHp.

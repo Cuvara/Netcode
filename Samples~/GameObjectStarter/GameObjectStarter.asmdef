@@ -1,0 +1,19 @@
+{
+    "name": "GameObjectStarter",
+    "rootNamespace": "Samples.GameObjectStarter",
+    "references": [
+        "Cuvara.Netcode.Runtime",
+        "Cuvara.Netcode.GameObjects",
+        "Shared.GameLogic",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

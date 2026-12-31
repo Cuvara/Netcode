@@ -24,7 +24,7 @@
     "com.unity.modules.physics": "1.0.0"
   },
   "x-optionalDependencies": {
-    "jp.hadashikick.vcontainer": "1.18.0 — enables Cuvara.Netcode.DI and Cuvara.Netcode.Bootstrap; absent, those assemblies are excluded and the rest of the package is unaffected",
+    "jp.hadashikick.vcontainer": "1.18.0 — enables Cuvara.Netcode.DI, Cuvara.Netcode.GameObjects.DI and Cuvara.Netcode.Bootstrap; absent, those assemblies are excluded and the rest of the package is unaffected",
     "com.heroiclabs.nakama-unity": "3.9.0 (compiled for 3.9.0 up to below 4.0.0) — enables Cuvara.Netcode.Social.Nakama (the Nakama socket binding of the social services); absent, that assembly is excluded and the rest of the package, including Cuvara.Netcode.Social and Cuvara.Netcode.Social.Nakama.Core, is unaffected"
   },
   "x-manualDependencies": {
@@ -38,7 +38,7 @@
     },
     {
       "displayName": "World View",
-      "description": "Renders replicated entities as primitive GameObjects so the world can be looked at rather than read from logs. Run one in a player build and one in the Editor to see two clients move around each other. No interpolation and no prediction, on purpose.",
+      "description": "Diagnostic view, not a starting point for a game. Joins a map and draws every replicated entity as a bare capsule through GameObjectEntityView (local player green and larger, remote entities red, entity type in the object name, health shown as a squash, server Z-up mapped to Unity Y), so the world can be looked at rather than read from logs. Run one in a player build and one in the Editor to see two clients move around each other; it writes a status file and one screenshot to the temp folder. Positions are applied exactly as the server sent them: no interpolation and no prediction, on purpose, so snapshot steps and drops stay visible. Needs a running backend. For the supported GameObject path (prefabs, pooling, prediction, interpolation, damage numbers, projectiles, name plates, reconnect) import GameObject Starter instead.",
       "path": "Samples~/WorldView"
     },
     {
@@ -125,6 +125,11 @@
       "displayName": "Importance Interval Probe",
       "description": "No server, no network. A synthetic population encoded twice into real Protobuf snapshots -- once as the game server sends today, once with distance- and type-tiered send intervals -- so the saving can be seen against the shape of world that produces it. That is the point: the saving is a property of the POPULATION, not of the feature. Press Cluster, the shape the published 200-player ceiling was measured on, and the answer is 0.0% -- every entity is a near player, every entity is tier 1, and no weighting demotes any of them. Press Realistic and it is 44-46%, at a worst case of 200ms staleness. Both are true, and which one gets quoted decides whether the feature is worth building. Bytes are real (CalculateSize on the generated wire types, including handle interning and keyframe resets); the encoder's selection logic is MIRRORED, and GameServer.Tests/Bench/ImportanceIntervalBench.cs runs the real one and is the number of record -- this scene reproduces its four reference rows to within 2% on bytes and 0.4 points on savings. Two sliders are there to attack the headline figure: drag mob-moving to 1 (an idle entity is already free, so much of the saving is the tiering taking credit for delta suppression) and drag the AOI radius (the competing lever, already shipped, and a square law).",
       "path": "Samples~/ImportanceIntervalProbe"
+    },
+    {
+      "displayName": "GameObject Starter",
+      "description": "The smallest complete GameObject-first client, with no Unity Entities and no VContainer: Nakama device auth and the gateway hop, a KCP/UDP game-server join, and the replicated world presented with pooled prefabs chosen per entity type from a NetworkPrefabLibrary. Shows local movement prediction and reconciliation, remote interpolation, floating damage numbers from game events, predicted and server projectiles (F to fire), name plates with health bars, and automatic reconnect with the presenter resetting the world for the new session. Prefabs hold no art; a primitive visual stands in until you add your own. Needs a running backend (the local docker stack).",
+      "path": "Samples~/GameObjectStarter"
     }
   ],
   "testables": [

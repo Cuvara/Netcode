@@ -138,6 +138,94 @@ that sees the world tick go backwards restarts its render clock, its sample ring
 estimators by itself, and counts it in `TickLineRestarts`. A server with a lower tick line is
 then interpolated at once. Reset is still the correct call.
 
+## Height (Z) and the Unity axis mapping
+
+The server simulates in a Z-up frame: X and Y are horizontal, Z is the height of the feet.
+
+`InterpolationSample` carries Z. `SnapshotInterpolation` interpolates Z like X and Y through
+its Z-returning overloads. The XY overloads are kept and discard Z.
+
+`WorldViewBinder` hands predicted Z (local player) and interpolated Z (remote entities) to
+every view that implements `IEntityStateView`, through `SetState(id, x, y, z, hp, maxHp)`.
+`IEntityView.SetState(id, x, y, hp, maxHp)` is still called for every view.
+
+The GameObject mapping is Unity position = (server X, server Z + pivot offset, server Y).
+The pivot offset is the capsule half height (1.0). The capsule pivot is at its centre, and
+server Z is the feet.
+
+## Remote entities through the presenter
+
+The presenter path adds no second interpolation. `WorldPresenter` (engine-neutral, see
+[NETCODE.md](NETCODE.md#presentation-core-engine-neutral) and
+[the presentation contract](decisions/0001-presentation-contract.md)) only decides when the
+binder runs. Each frame `WorldPresenter.Frame(deltaSeconds)` calls `WorldViewBinder.Tick` and then
+`WorldViewBinder.AdvanceFrame`. The binder drives the `InterpolationClock` and evaluates
+`SnapshotInterpolation` as described above.
+
+An interpolated remote entity reaches its transform like this:
+
+1. The binder evaluates the entity at `RenderTick` and calls
+   `IEntityStateView.SetState(id, x, y, z, hp, maxHp)`. Z is interpolated like X and Y.
+2. The view forwards the position to `ITransformSink.SetPosition(id, x, y, z)`. The view is the
+   engine-neutral `TransformSinkView`, for an adapter that wraps an inner view around an
+   `ITransformSink`, or `NetworkEntityViews` on the GameObject path, which writes the sink itself.
+   Either way, the planar `IEntityView.SetState` never writes a position.
+3. The sink writes the transform. `GameObjectTransformSink` maps wire space to Unity space as
+   `(x, z + PivotHeight, y)`. `PivotHeight` defaults to `GameObjectEntityView.PivotHeight` (1.0).
+   Set it to 0 for a prefab whose pivot is at its feet.
+
+Facing takes the pose path. The binder calls `IEntityPoseView.SetPose`, and the view
+(`TransformSinkView`, or `NetworkEntityViews` on the GameObject path) forwards the facing to
+`ITransformSink.SetFacing(id, facingBrad)`. A facing of 0 means the server did not send one: the
+sink writes nothing and the entity keeps its last facing.
+
+What this means for a game:
+
+- **One writer per transform.** The sink is the only code that writes the transform of a networked
+  view. A view script that also assigns `transform.position` fights the sink one frame in two.
+  That reads as jitter, and it is not a network problem.
+- **Anything that reads a position reads the interpolated one.** `OverlayAnchorProvider` sits on
+  the sink seam, so name plates and health bars anchor to the position the entity is drawn at.
+  They do not anchor to the newest snapshot, which is `TargetDelay` ahead of the picture.
+- **Despawn and respawn.** `TransformSinkView.Despawn` calls
+  `ITransformSink.Remove(id)` before the inner view releases the visual. On the GameObject path,
+  `NetworkEntityViews` unregisters the id from `GameObjectTransformSink` on despawn. A sink never
+  writes to an id it does not know. A late write for a removed entity is a no-op.
+- **Sessions.** On a new session `WorldPresenter` calls `WorldViewBinder.Reset()` before the first
+  feed. That restarts the render clock, the sample rings and the estimators. The first frame of a
+  new session never interpolates against the old session's samples.
+- **Frame time.** `NetworkWorldPresenter` passes `Time.unscaledDeltaTime`. A paused or slowed
+  `Time.timeScale` does not change how fast the render clock advances.
+- **The local player is not interpolated.** It is drawn at the predicted position, through the same
+  sink. See [PREDICTION.md](PREDICTION.md#how-the-presenter-consumes-local-prediction).
+
+### Replicated projectiles are extrapolated, not interpolated
+
+A server projectile flies a straight line at constant velocity until it hits something. Its last
+snapshot position plus its replicated velocity (`vel_x`, `vel_y`, `vel_z`) predicts the path
+exactly. Interpolation would draw it `TargetDelay` behind that path. The local player's own
+predicted projectile is drawn at the present, so it would jump backwards at handover.
+
+`ProjectileExtrapolation.Evaluate(position, velocity, ageSeconds, maxSeconds)` returns the position
+advanced along the velocity for `ageSeconds`:
+
+- `ageSeconds` is clamped to `[0, maxSeconds]`. A negative or NaN age counts as 0.
+- `MaxSeconds` is 0.25 s. This is longer than the 0.05 s `MaxExtrapolation` of an entity, because
+  a projectile's velocity is replicated and not inferred from two samples. The cap still stops a
+  projectile whose snapshots ended (it hit, or left interest) from flying on the screen.
+- Z is advanced with X and Y.
+
+On the GameObject path, call
+`ExtrapolatedProjectileView.Apply(sink, id, position, velocity, ageSeconds)` after the binder, using
+the same `ITransformSink` and the registered server entity id. The helper calls
+`ProjectileExtrapolation.Evaluate` and sends the resulting wire coordinates to `sink.SetPosition`;
+it never writes a transform itself. The sink maps to `(x, z + PivotHeight, y)`, and its final
+extrapolated position supersedes the binder's interpolated position for that frame. Keep the id
+registered so facing updates still reach the view. The game supplies position, velocity and age
+from its snapshot read. Predicted views use `ProjectileSpace` without a pivot offset; align the
+authoritative prefab's visual child with that wire-space centre for a seamless handover (the
+starter projectile's child offset is -1 for the sink's default pivot height of 1).
+
 ## Edge cases
 
 | Situation | Behaviour |

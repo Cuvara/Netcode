@@ -510,5 +510,209 @@ namespace Cuvara.Netcode.Tests.Editor
                 "called before any snapshot has identified the local entity");
         }
 
+        // ── Height (Z) ──
+
+        /// <summary>
+        /// A view that implements both <see cref="IEntityView"/> and
+        /// <see cref="IEntityStateView"/>, recording what each interface was handed.
+        /// </summary>
+        private sealed class StateRecordingView : IEntityView, IEntityStateView
+        {
+            public readonly Dictionary<string, float[]> XyPositions = new Dictionary<string, float[]>();
+            public readonly Dictionary<string, float[]> XyzPositions = new Dictionary<string, float[]>();
+            public readonly List<float> RemoteZ = new List<float>();
+            public readonly List<float> RemoteX = new List<float>();
+            public int XyCalls { get; private set; }
+            public int XyzCalls { get; private set; }
+
+            public void Spawn(string id, bool isLocal, string type) { }
+            public void Despawn(string id) { }
+
+            public void SetState(string id, float x, float y, int hp, int maxHp)
+            {
+                XyCalls++;
+                XyPositions[id] = new[] { x, y };
+            }
+
+            public void SetState(string id, float x, float y, float z, int hp, int maxHp)
+            {
+                XyzCalls++;
+                XyzPositions[id] = new[] { x, y, z };
+                if (id == RemoteId)
+                {
+                    RemoteX.Add(x);
+                    RemoteZ.Add(z);
+                }
+            }
+        }
+
+        private sealed class ManualClock : IViewClock
+        {
+            public double NowMs { get; set; }
+        }
+
+        private static ResolvedEntity EntityAt(string id, float x, float y, float z) =>
+            new ResolvedEntity(
+                new ResolvedEntity(id, "player", x, y, 100, 100),
+                z, 0f, 0f, 0f, null, 0u, null, null, null, null);
+
+        [Test]
+        public void AnIEntityViewOnlyViewIsStillCalledAndNeverSeesZ()
+        {
+            var view = new RecordingView();
+            var binder = new WorldViewBinder(view);
+            var world = new WorldState();
+
+            world.Apply(Keyframe(1, EntityAt(RemoteId, 1f, 2f, 9f)));
+            binder.Tick(world, LocalId);
+
+            Assert.That(view.SetStateCalls, Is.EqualTo(1));
+            Assert.That(view.Positions[RemoteId], Is.EqualTo(new[] { 1f, 2f }));
+        }
+
+        [Test]
+        public void ABothInterfacesViewGetsTheXyCallUnchangedAndTheZCallBesideIt()
+        {
+            var view = new StateRecordingView();
+            var binder = new WorldViewBinder(view);
+            var world = new WorldState();
+
+            world.Apply(Keyframe(1, EntityAt(RemoteId, 1f, 2f, 9f)));
+            binder.Tick(world, LocalId);
+
+            Assert.That(view.XyCalls, Is.EqualTo(1), "IEntityView.SetState is still called");
+            Assert.That(view.XyzCalls, Is.EqualTo(1), "IEntityStateView.SetState is called beside it");
+            Assert.That(view.XyPositions[RemoteId], Is.EqualTo(new[] { 1f, 2f }));
+            Assert.That(view.XyzPositions[RemoteId], Is.EqualTo(new[] { 1f, 2f, 9f }),
+                "same x and y as the planar call, plus the server's height");
+        }
+
+        [Test]
+        public void ALocalEntityWithoutAPredictorGetsTheServerZ()
+        {
+            var view = new StateRecordingView();
+            var binder = new WorldViewBinder(view);
+            var world = new WorldState();
+
+            world.Apply(Keyframe(1, EntityAt(LocalId, 0f, 0f, 0f)));
+            binder.Tick(world, LocalId);
+            world.Apply(Keyframe(2, EntityAt(LocalId, 5f, 7f, 3f)));
+            binder.Tick(world, LocalId);
+
+            Assert.That(view.XyzPositions[LocalId], Is.EqualTo(new[] { 5f, 7f, 3f }));
+            Assert.That(view.XyPositions[LocalId], Is.EqualTo(new[] { 5f, 7f }));
+        }
+
+        [Test]
+        public void TheLocalPlayersZIsThePredictedZ_OnTheSnapshotPathAndTheFramePath()
+        {
+            var predictor = new LocalMovePredictor(new PredictionSettings(15, 5f, MapBounds.Default));
+            predictor.UseServerProtocol(3u);
+            var view = new StateRecordingView();
+            var binder = new WorldViewBinder(view, predictor);
+            var world = new WorldState();
+
+            world.Apply(Keyframe(1, EntityAt(LocalId, 4f, 6f, 2f)));
+            binder.Tick(world, LocalId);
+
+            // No input has been recorded, so the predicted body is the one the server reported.
+            const float expectedZ = 2f;
+            Assert.That(predictor.Position3.Z, Is.EqualTo(expectedZ).Within(1e-4f),
+                "premise: the predictor adopted the server's height");
+            Assert.That(view.XyzPositions[LocalId][2], Is.EqualTo(expectedZ).Within(1e-4f),
+                "snapshot path");
+
+            view.XyzPositions.Remove(LocalId);
+            binder.AdvanceFrame(1f / 60f);
+
+            Assert.That(view.XyzPositions[LocalId][2], Is.EqualTo(predictor.Position3.Z).Within(1e-6f),
+                "frame path renders the predictor's height, not the snapshot's");
+            Assert.That(view.XyzPositions[LocalId][0], Is.EqualTo(view.XyPositions[LocalId][0]));
+            Assert.That(view.XyzPositions[LocalId][1], Is.EqualTo(view.XyPositions[LocalId][1]));
+        }
+
+        [Test]
+        public void ARemoteJumpIsInterpolatedInZAndSettlesOnTheServerZ()
+        {
+            // A remote entity standing at Z 0, then jumping to Z 4 over the next snapshot while
+            // it travels from x 0 to x 8. Z and x move together, so the interpolated Z must be
+            // exactly half of the interpolated x on every frame, mid-jump included.
+            const double intervalMs = 1000.0 / 15.0;
+            const float expectedFinalZ = 4f;
+            const float expectedFinalX = 8f;
+
+            var clock = new ManualClock();
+            var view = new StateRecordingView();
+            var binder = new WorldViewBinder(view, null, clock);
+            var world = new WorldState();
+
+            long tick = 1;
+            for (int k = 0; k < 4; k++)
+            {
+                clock.NowMs = k * intervalMs;
+                world.Apply(Keyframe(tick, EntityAt(RemoteId, 0f, 0f, 0f)));
+                binder.Tick(world, LocalId);
+                tick += 4;
+            }
+
+            // The jump snapshot, then frames until well past the interpolation delay.
+            clock.NowMs = 4 * intervalMs;
+            world.Apply(Keyframe(tick, EntityAt(RemoteId, expectedFinalX, 0f, expectedFinalZ)));
+            binder.Tick(world, LocalId);
+
+            int midJumpFrames = 0;
+            for (double t = 4 * intervalMs; t < 4 * intervalMs + 600.0; t += 5.0)
+            {
+                clock.NowMs = t;
+                binder.Tick(world, LocalId);
+                float x = view.RemoteX[view.RemoteX.Count - 1];
+                float z = view.RemoteZ[view.RemoteZ.Count - 1];
+                Assert.That(z, Is.EqualTo(x * 0.5f).Within(1e-3f), $"Z lerps with X at {t} ms");
+                if (z > 0.01f && z < expectedFinalZ - 0.01f)
+                {
+                    midJumpFrames++;
+                }
+            }
+
+            Assert.That(midJumpFrames, Is.GreaterThan(0), "at least one frame is rendered mid-jump");
+            Assert.That(view.RemoteX[view.RemoteX.Count - 1], Is.EqualTo(expectedFinalX).Within(1e-3f));
+            Assert.That(view.RemoteZ[view.RemoteZ.Count - 1], Is.EqualTo(expectedFinalZ).Within(1e-3f),
+                "once the clock reaches the sample, remote Z equals the server's Z");
+        }
+
+        [Test]
+        public void AVerticalOnlyMoveIsStillASampleForARemoteEntity()
+        {
+            // x and y are unchanged; only the height differs. A change test that ignored Z would
+            // push no sample and the entity would never leave the ground.
+            const double intervalMs = 1000.0 / 15.0;
+            const float expectedFinalZ = 3f;
+
+            var clock = new ManualClock();
+            var view = new StateRecordingView();
+            var binder = new WorldViewBinder(view, null, clock);
+            var world = new WorldState();
+
+            long tick = 1;
+            for (int k = 0; k < 4; k++)
+            {
+                clock.NowMs = k * intervalMs;
+                world.Apply(Keyframe(tick, EntityAt(RemoteId, 1f, 1f, 0f)));
+                binder.Tick(world, LocalId);
+                tick += 4;
+            }
+
+            clock.NowMs = 4 * intervalMs;
+            world.Apply(Keyframe(tick, EntityAt(RemoteId, 1f, 1f, expectedFinalZ)));
+            binder.Tick(world, LocalId);
+
+            for (double t = 4 * intervalMs; t < 4 * intervalMs + 600.0; t += 5.0)
+            {
+                clock.NowMs = t;
+                binder.Tick(world, LocalId);
+            }
+
+            Assert.That(view.RemoteZ[view.RemoteZ.Count - 1], Is.EqualTo(expectedFinalZ).Within(1e-3f));
+        }
     }
 }
