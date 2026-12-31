@@ -10,16 +10,44 @@ is a complete working client that uses all of them.
 
 ## Choose GameObject or DOTS
 
-DOTS stays the recommended path for large worlds. The GameObject path is supported, simpler to
-adopt and fits projects that do not use Entities. It has a lower entity cap than DOTS. The cap is
-**not measured yet** (task G14), so this guide publishes no number. Do not plan a world size from
-this guide. Measure your own scene.
+DOTS stays the recommended path. The GameObject path is supported, simpler to adopt and fits
+projects that do not use Entities. DOTS is recommended for projects that already use Entities and for
+large-world designs, with a view library in `com.cuvara.dots`. It is not recommended because of a
+measured entity cap.
+
+**Measured entity cap (task G14).** Result: no cap found on PC up to 1600 entities for either path.
+The Android cap is not measured yet.
+
+- **What was measured.** A PC Windows player (Mono development build) drew N remote entities. The
+  metric is the P95 main-thread CPU frame time. The budget is 16.67 ms (60 fps). Both paths stayed
+  within the budget at every tested count, up to 1600, the largest tested count.
+- **GameObject path.** P95 is 1.10 to 1.15 ms at 800 entities (runs
+  `g14-pc-gameobject-20261231-4` to `-6`) and 1.81 to 1.84 ms at 1600 entities (runs
+  `g14-pc-gameobject-20261231-1x` to `-3x`).
+- **DOTS path.** P95 is 2.82 to 2.96 ms at 800 entities (runs `g14-pc-dots-20261231-4` to `-6`) and
+  5.09 to 5.17 ms at 1600 entities (runs `g14-pc-dots-20261231-1x` to `-3x`).
+- **Upper bound.** The harness measures presentation only (entity views and the root scope). A real
+  client does more work per frame. Read these numbers as a floor for your frame cost, not as a
+  promise for your game.
+- **Above 1600.** Nothing was tested. This guide claims no count above 1600.
+- **Android.** NOT_RUN. The phone was not attached. The device run is pending. This guide publishes
+  no Android number.
+- **DOTS was slower in this harness.** The DOTS presentation path cost more per entity than the
+  GameObject path (about 2.6 times at 800 and 2.8 times at 1600). The cause is not profiled. A
+  profiler capture is a follow-up.
+- **Source.** Record `docs/measurements/G14-ENTITY-CAP.md` in the `Cuvara/IndieRPGMMOAdventure`
+  repository, commit `a0ba405`.
+
+Do not plan a world size from these numbers alone. Measure your own scene on your target device.
+
+The identity rules that keep both paths safe (no Unity object id as entity identity) are checked in
+the [identity audit](evidence/IDENTITY-AUDIT.md).
 
 | Question | GameObject path | DOTS path |
 |---|---|---|
 | Support status | Supported | Recommended |
 | Adoption cost | Lower. Prefabs, MonoBehaviours and plain C# | Higher. Entities, systems and a view library in `com.cuvara.dots` |
-| Entity cap | Lower than DOTS. Not measured yet (G14) | Higher. The path for large worlds |
+| Entity cap | None found on PC up to 1600 entities. Android not measured yet | None found on PC up to 1600 entities. Android not measured yet |
 | Needs Unity Entities | No | Yes |
 | Needs `com.cuvara.dots` | No | Yes |
 | Where the adapter lives | `Cuvara.Netcode.GameObjects` in this package | `com.cuvara.dots` |
@@ -27,8 +55,8 @@ this guide. Measure your own scene.
 | Game code when you switch | Does not change. Both adapters sit on the same core | Does not change |
 
 Choose the GameObject path when you want the simplest route to a connected, predicted and
-interpolated world, and your scene stays small enough for GameObjects. Choose DOTS when you expect
-many entities in view at once. Start on the GameObject path and move later if you must: the core is
+interpolated world. Choose DOTS when your project already uses Entities or you design for a large
+world. Start on the GameObject path and move later if you must: the core is
 shared, so the move changes the adapter and not your game code.
 
 ## Architecture
@@ -457,8 +485,8 @@ and 21/21 GameObject PlayMode tests. This is the status from [SUPPORT-POLICY.md]
 - **`GameObjectEntityView`** (`Runtime/View/`) is a diagnostic capsule view used by the `WorldView`
   sample. It is compile-checked only and is not the supported GameObject path. Use
   `NetworkEntityViews`.
-- **Entity cap.** Lower than DOTS and **not measured yet** (task G14). There is no published
-  number.
+- **Entity cap.** No cap found on PC up to 1600 entities, for either path. The Android cap is not
+  measured yet. See [Choose GameObject or DOTS](#choose-gameobject-or-dots).
 - **WebGL realtime play is not supported.** Gameplay is KCP/UDP only and browsers have no UDP.
 - **Unity floor** is 6000.6. Every package CI Unity job runs `6000.6.7f1`.
 - The client project `IndieRPGMMOAdventure` does not use this path. It presents through DOTS.

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Identity audit list.** `Documentation~/evidence/IDENTITY-AUDIT.md` lists every `GetInstanceID` and `GetHashCode` use across the packages and the client, with a verdict for each.
+
+### Changed
+
+- **Entity cap docs (G12, from G14).** `Documentation~/GAMEOBJECTS.md` ("Choose GameObject or DOTS") now publishes the measured result. On PC, in a Windows Mono development player, both paths stayed within the 16.67 ms P95 budget at every tested count up to 1600 entities. GameObject P95 is 1.10 to 1.15 ms at 800 and 1.81 to 1.84 ms at 1600. DOTS P95 is 2.82 to 2.96 ms at 800 and 5.09 to 5.17 ms at 1600. No cap was found. The Android cap is not measured yet. The DOTS presentation path was slower in this harness and is unprofiled. Source: `docs/measurements/G14-ENTITY-CAP.md` in `Cuvara/IndieRPGMMOAdventure`, commit `a0ba405`. The earlier claim that the GameObject path has a lower entity cap than DOTS is removed from `GAMEOBJECTS.md` and from `decisions/0001-presentation-contract.md`.
+
 ## [0.58.0] - 2026-12-31
 
 - **Compatibility:** no wire change (`WireProtocolVersion` stays 3, `MinimumServerVersion` stays 2; checked in `Runtime/Protocol/WireProtocolVersion.cs`).

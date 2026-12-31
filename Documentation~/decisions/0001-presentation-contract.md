@@ -62,7 +62,8 @@ rewrite of game code.
      defineConstraints and versionDefines pattern as `Cuvara.Netcode.DI`.
    - The DOTS adapter stays in `com.cuvara.dots`.
    - **DOTS stays the recommended path. GameObject is supported.** GameObject is the
-     simpler path with a lower entity cap. DOTS is the performance path.
+     simpler path. DOTS is the path for projects that use Entities and for large-world designs.
+     The G14 measurement found no entity cap for either path on PC up to 1600 entities.
 
 3. **Unity roadmap alignment.** Dates are Unity's plans and can move.
 
@@ -127,8 +128,9 @@ deletes the client copies of `InputEgress`, `SessionResetGate`,
 - Two adapters must stay behaviorally equal. A parity test (G13) guards this.
 - `IEntityView` and `IEntityStateView` coexist until a later major version removes
   the older shape. Both stay documented.
-- The GameObject path has a lower entity cap than DOTS. The number is measured (G14)
-  and published, not assumed.
+- The entity cap is measured (G14) and published, not assumed. On PC no cap was found up to
+  1600 entities for either path. The Android cap is not measured yet. See
+  [GAMEOBJECTS.md](../GAMEOBJECTS.md#choose-gameobject-or-dots).
 - Unity dates can slip. The rules above do not depend on a date.
 
 ## Deferred
