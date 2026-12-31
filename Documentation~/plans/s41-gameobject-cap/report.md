@@ -4,7 +4,7 @@ PENDING: netcode QA PASS at 43f6485; report committed to break the plan-wide gat
 
 Candidate SHA: 43f6485f8f6e0e6c96a693cbf2b31f085ce23c60   (`git rev-parse HEAD` in the QA tree: 43f6485f8f6e0e6c96a693cbf2b31f085ce23c60 - equal)
 QA agent: claude   Implementers: g12-docs-cap-audit: claude
-Tree: C:/Workspaces/UnityIndie/test-measure-s41-gameobject-cap (integration checkout, branch test/measure/s41-gameobject-cap)
+Tree: `${RPG_FACTORY_WORKSPACE}/test-measure-s41-gameobject-cap` (integration checkout, branch test/measure/s41-gameobject-cap)
 
 Diff vs base `7f248ad` (origin/develop): 4 files, +242 / -12 (`CHANGELOG.md`, `Documentation~/GAMEOBJECTS.md`, `Documentation~/decisions/0001-presentation-contract.md`, new `Documentation~/evidence/IDENTITY-AUDIT.md`). Docs only; no `Runtime/`, `Tests/` or `Samples~/` change.
 
@@ -30,7 +30,7 @@ Failing at base: none
 Fixed: none
 
 ## Edge and failure cases
-- Local absolute paths or user folder names in public docs - `grep -nE 'C:[/\\]|Users[/\\]|duycu'` over the 4 changed files - 0 hits.
+- Local absolute paths or user folder names in public docs - grep for drive-letter paths, home-directory prefixes and the local user name over the 4 changed files - 0 hits.
 - Removed claim left elsewhere - `GAMEOBJECTS.md` Known limits and `decisions/0001` both updated; no remaining "lower entity cap" text in the diff's files.
 - Internal link `evidence/IDENTITY-AUDIT.md` from GAMEOBJECTS.md - target exists in the tree.
 - `.meta` for the new file - not needed (`Documentation~` is ignored by Unity); check-metas PASS.
